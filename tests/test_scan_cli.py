@@ -6,6 +6,7 @@ import subprocess
 import sys
 import textwrap
 import time
+import uuid
 from datetime import UTC, datetime
 
 import pytest
@@ -307,3 +308,26 @@ def test_sans_proprietaire_scan_en_echec_avec_message_clair(github, monkeypatch,
     alertes = json.loads(chemins.alertes_json().read_text("utf-8"))["alertes"]
     assert alertes == [{"source": "scan", "code": "scan-echec", "params": {}}]
     assert not chemins.tableau().exists()
+
+
+def test_sessions_vivantes_suit_le_champ_vivante_de_lire_etats(github, monkeypatch):
+    """P0 : une session vivante hors `~/.claude/sessions/` (`-p`, autre agent) est retenue."""
+    monkeypatch.setattr(faits_gh, "executeur_gh", faux_gh())
+    monkeypatch.setattr(cli.sessions, "vivantes_claude", lambda: ({}, []))
+    hors_claude, morte, finie = (str(uuid.uuid4()) for _ in range(3))
+    etats = {"demo": [
+        {"session": hors_claude, "vivante": True},
+        {"session": morte, "vivante": False},
+        {"session": finie, "fin": "2026-12-01T10:00:00Z", "vivante": False},
+    ]}
+    monkeypatch.setattr(cli.sessions, "lire_etats", lambda pc, claude=None: (etats, []))
+    # Lecture et tableau hors sujet ici : ces états minimaux ne portent que `session` et `vivante`.
+    monkeypatch.setattr(cli.lecture, "assembler_tout", lambda *a, **k: {
+        "assemblee": [], "depots": {}, "dependances": {}, "fraicheur": None,
+        "alertes_lecture": [],
+    })
+    monkeypatch.setattr(cli.tableau, "rendre", lambda *a, **k: "")
+    assert scanner(github) == 0
+    instantane = json.loads((chemins.instantanes() / "pc-test.json").read_text("utf-8"))
+    assert instantane["projets"]["demo"]["sessions_vivantes"] == [hors_claude]
+
