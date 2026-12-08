@@ -108,7 +108,7 @@ def verrou(delai: float = DELAI_VERROU) -> Iterator[None]:
         chemin.parent.mkdir(parents=True, exist_ok=True)
         descripteur = os.open(chemin, os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0), 0o600)
     except OSError as exc:
-        raise ErreurStockage(f"verrou de la mémoire inutilisable : {exc}") from exc
+        raise ErreurVerrou(f"verrou de la mémoire inutilisable : {exc}") from exc
     try:
         limite = time.monotonic() + delai
         while not _essayer_verrou(descripteur):
@@ -156,7 +156,7 @@ def _chemin(*segments: str) -> Path:
     try:
         racine = chemins.memoire()
         resolu = chemins.joindre_sous(racine, *segments)
-        lexical = Path(racine).resolve() / ids.joindre(*segments)
+        lexical = chemins.sans_prefixe_etendu(Path(racine).resolve()) / ids.joindre(*segments)
     except ids.ErreurId as exc:
         raise ErreurLien(str(exc)) from None
     except chemins.ErreurConfiguration as exc:

@@ -343,6 +343,18 @@ def verrou_memoire() -> Path:
     return racine_locale() / "memoire.lock"
 
 
+def sans_prefixe_etendu(chemin: Path) -> Path:
+    r"""Retire le préfixe `\\?\` d'un chemin Windows résolu (hors `\\?\UNC\`) ; sans effet ailleurs.
+
+    `Path.resolve()` rend parfois la forme étendue pour un fichier tenu ouvert par un autre
+    processus, et la forme ordinaire sinon : sans normalisation, la comparaison à la racine échoue.
+    """
+    texte = str(chemin)
+    if texte.startswith("\\\\?\\") and not texte.upper().startswith("\\\\?\\UNC\\"):
+        return Path(texte[4:])
+    return chemin
+
+
 def joindre_sous(racine: Path | str, *segments: str) -> Path:
     """Joint des segments validés par le noyau sous `racine` ; refuse toute sortie de la racine.
 
@@ -350,8 +362,8 @@ def joindre_sous(racine: Path | str, *segments: str) -> Path:
     jonctions suivis) et doit rester sous la racine résolue. Lève `ErreurId` sinon.
     """
     relatif = ids.joindre(*segments)
-    base = Path(racine).resolve()
-    cible = (base / relatif).resolve()
+    base = sans_prefixe_etendu(Path(racine).resolve())
+    cible = sans_prefixe_etendu((base / relatif).resolve())
     if cible != base and base not in cible.parents:
         raise ids.ErreurId(f"chemin hors de sa racine : {relatif!r}")
     return cible

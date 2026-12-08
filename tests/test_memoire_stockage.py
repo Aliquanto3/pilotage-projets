@@ -528,3 +528,12 @@ def test_concurrence_memes_ids_un_seul_gagnant_par_id():
     assert len(stockage.lire_history(PROJET).valeurs) == 25
     assert len(stockage.lister_flags().valeurs) == 25
     assert len(_fichiers()) == 26
+
+
+def test_verrou_non_ouvrable_leve_erreur_verrou():
+    # Un dossier à la place du fichier de verrou : l'ouverture échoue (OSError).
+    chemin = chemins.verrou_memoire()
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    chemin.mkdir()
+    with pytest.raises(ErreurVerrou, match="inutilisable"), stockage.verrou(delai=0.2):
+        pass
