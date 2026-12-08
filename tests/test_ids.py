@@ -199,3 +199,69 @@ def test_normaliser_pc(brut, attendu):
 def test_normaliser_pc_refuse(brut):
     with pytest.raises(ids.ErreurId):
         ids.normaliser_pc(brut)
+
+
+# --- Mémoire (P1.1) : clé de projet et slug ----------------------------------------------------
+
+@pytest.mark.parametrize("valeur", ["_global", "proprio7--mon-projet", "a--b", "org-1--x.y_z",
+                                    "a--b--c", "a" * 39 + "--p", "o--" + "p" * 97])
+def test_cle_projet_valide(valeur):
+    assert ids.valider_cle_projet(valeur) == valeur
+
+
+@pytest.mark.parametrize("valeur", [
+    "", "mon-projet", "_GLOBAL", "Proprio7--mon-projet", "proprio7/mon-projet",
+    "-x--p", "a_b--p", "a.b--p", "--p", "a--", "a" * 40 + "--p", "o--" + "p" * 98,
+    "x--con", "x--nul", "x--com1", "x--lpt9.json", "x--..", "x--a/b", "x--a\b", "c:--p",
+    "x--p.", "x--p\n", None, 3,
+])
+def test_cle_projet_refusee(valeur):
+    with pytest.raises(ErreurId):
+        ids.valider_cle_projet(valeur)
+
+
+@pytest.mark.parametrize(("entree", "defaut", "attendu"), [
+    ("Proprio7/Mon-Projet", None, "proprio7--mon-projet"),
+    ("proprio7--mon-projet", None, "proprio7--mon-projet"),
+    ("PROPRIO7--Mon-Projet", "autre", "proprio7--mon-projet"),
+    ("_global", None, "_global"),
+    ("_GLOBAL", "x", "_global"),
+    ("mon-projet", "Proprio7", "proprio7--mon-projet"),
+    ("org/a--b", None, "org--a--b"),
+])
+def test_normaliser_cle_projet(entree, defaut, attendu):
+    assert ids.normaliser_cle_projet(entree, defaut) == attendu
+
+
+def test_normaliser_nom_seul_sans_proprietaire_refuse():
+    with pytest.raises(ErreurId, match="propriétaire par défaut absent"):
+        ids.normaliser_cle_projet("mon-projet")
+
+
+@pytest.mark.parametrize(("entree", "defaut"), [
+    ("-x/p", None), ("x-/p", None), ("a--b/p", None), ("a" * 40 + "/p", None),
+    ("x/con", None), ("x/nul", None), ("x/com1", None), ("x/..", None), ("x/a/b", None),
+    ("x/a\b", None), ("C:/p", None), ("c:", "x"), ("p", "-x"), ("p", "x-"), ("p", "a--b"),
+    ("p", ""), ("x/", None), ("/p", None), ("", "x"), ("con", "x"), ("a\b", "x"),
+])
+def test_normaliser_cle_projet_refuse(entree, defaut):
+    with pytest.raises(ErreurId):
+        ids.normaliser_cle_projet(entree, defaut)
+
+
+def test_message_cle_ne_recopie_pas_la_valeur():
+    with pytest.raises(ErreurId) as erreur:
+        ids.valider_cle_projet("secret-visible")
+    assert "secret-visible" not in str(erreur.value)
+
+
+@pytest.mark.parametrize("valeur", ["a", "0", "convention-commits", "a-", "a" * 80, "console"])
+def test_slug_valide(valeur):
+    assert ids.valider_slug(valeur) == valeur
+
+
+@pytest.mark.parametrize("valeur", ["", "-a", "A", "a_b", "a.b", "a--b", "a" * 81, "con", "nul",
+                                    "com1", "lpt3", "a/b", "..", "a\n", None])
+def test_slug_refuse(valeur):
+    with pytest.raises(ErreurId):
+        ids.valider_slug(valeur)

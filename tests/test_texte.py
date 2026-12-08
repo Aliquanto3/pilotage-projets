@@ -217,3 +217,59 @@ def test_nom_affiche_admis(brut, attendu):
 ])
 def test_nom_affiche_refuse(brut):
     assert texte.nom_affiche(brut) == ""
+
+
+# --- est_secret_probable (D-P1-1), filtre de la mémoire ----------------------------------------
+# Jetons construits par concaténation : rien qui ressemble à un vrai secret dans l'arbre suivi.
+JETONS = [
+    "sk-" + "a" * 20,
+    "sk-ant-api03-" + "Z9_-" * 6,
+    "sk_live_" + "x" * 16,
+    *[f"gh{lettre}_" + "A1" * 15 for lettre in "pousr"],
+    "github_pat_" + "b" * 30,
+    "Bearer " + "c" * 16,
+    "authorization: bearer " + "d" * 20,
+    "eyJ" + "h" * 10 + "." + "eyJ" + "p" * 10 + "." + "s" * 10,
+    "AIza" + "e" * 35,
+    "npm_" + "f" * 36,
+    "pypi-" + "AgEI" * 10,
+    "AKIA" + "ABCDEFGHIJKLMNOP",
+    "xoxb-" + "1" * 12,
+    "glpat-" + "g" * 20,
+    "hf_" + "h" * 34,
+    "-----BEGIN RSA PRIVATE KEY-----",
+    "https://user:motdepasse@exemple.org/depot.git",
+    "API_KEY=abc", "GITHUB_TOKEN=xyz", "DB_PASSWORD = hunter", "client_secret=s3",
+]
+
+
+@pytest.mark.parametrize("jeton", JETONS)
+def test_secret_probable_vrai(jeton):
+    assert texte.est_secret_probable(f"avant {jeton} après")
+    assert texte.est_secret_probable(jeton)
+
+
+@pytest.mark.parametrize("deguise", [
+    "&#115;k-" + "a" * 20,  # entité HTML
+    "ghp\\_" + "a" * 36,  # échappement Markdown
+    "ｓｋ-" + "a" * 20,  # pleine chasse
+    "s\u200bk-" + "a" * 20,  # caractère invisible
+    "API_KEY = abc",  # blancs autour de `=`
+])
+def test_secret_probable_deguise(deguise):
+    assert texte.est_secret_probable(deguise)
+
+
+@pytest.mark.parametrize("sain", [
+    "feat/task-list", "risk-based", "risk-based-approach-for-everything-here",
+    "the bearer of news", "Bearer token court", "sk-court", "ghp_court", "eyJ seul", "AKIA",
+    "npm_ci", "pypi-upload", "https://github.com/org/depot", "ssh://git@github.com/org/x",
+    "KEY=", "voir la clé API dans le coffre", "", "hf_hub", "deskpaw-sk-" + "a" * 5,
+])
+def test_secret_probable_faux(sain):
+    assert not texte.est_secret_probable(sain)
+
+
+def test_secret_probable_attend_une_chaine():
+    with pytest.raises(ErreurTexte):
+        texte.est_secret_probable(None)
