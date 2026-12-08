@@ -318,8 +318,19 @@ def table_dossiers() -> Path:
 
 
 def memoire() -> Path:
-    """Clone local du dépôt mémoire (`<racine_locale>/memoire` par défaut, clé `memoire`)."""
-    return _sous_racine("memoire", "memoire")
+    """Clone local du dépôt mémoire (`<racine_locale>/memoire` par défaut, clé `memoire`).
+
+    Lève `ErreurConfiguration` si le clone configuré est la racine locale ou l'un de ses ancêtres
+    (une fois résolu) : l'index et le verrou tomberaient dans le clone.
+    """
+    clone = _sous_racine("memoire", "memoire")
+    racine = racine_locale().resolve()
+    resolu = clone.resolve()
+    if resolu == racine or resolu in racine.parents:
+        raise ErreurConfiguration(
+            f"'memoire' ({clone}) contient la racine locale : choisissez un dossier dédié"
+        )
+    return clone
 
 
 def index_memoire() -> Path:

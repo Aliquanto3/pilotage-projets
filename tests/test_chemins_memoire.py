@@ -95,3 +95,27 @@ def test_nom_pc_repli_sur_platform_node(monkeypatch):
     monkeypatch.delenv("COMPUTERNAME", raising=False)
     monkeypatch.setattr(platform, "node", lambda: "Hote-Linux.exemple.test")
     assert chemins.nom_pc() == "hote-linux"
+
+
+@pytest.mark.parametrize("relatif", ["locale", "", "locale/sous/../..", "locale/.."])
+def test_memoire_contenant_la_racine_locale_refusee(tmp_path, monkeypatch, relatif):
+    monkeypatch.delenv(chemins.VARIABLE_RACINE)
+    monkeypatch.setattr(chemins, "chemin_config", lambda: tmp_path / "config.json")
+    valeur = str(tmp_path / relatif) if relatif else str(tmp_path)
+    (tmp_path / "config.json").write_text(
+        json.dumps({"memoire": valeur, "racine_locale": str(tmp_path / "locale")}),
+        encoding="utf-8",
+    )
+    with pytest.raises(chemins.ErreurConfiguration, match="contient la racine locale"):
+        chemins.memoire()
+
+
+def test_memoire_voisine_de_la_racine_locale_acceptee(tmp_path, monkeypatch):
+    monkeypatch.delenv(chemins.VARIABLE_RACINE)
+    monkeypatch.setattr(chemins, "chemin_config", lambda: tmp_path / "config.json")
+    (tmp_path / "config.json").write_text(
+        json.dumps({"memoire": str(tmp_path / "locale-memoire"),
+                    "racine_locale": str(tmp_path / "locale")}),
+        encoding="utf-8",
+    )
+    assert chemins.memoire() == tmp_path / "locale-memoire"
