@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -80,6 +81,19 @@ def _decaler(fichier: Path, secondes: int = 10) -> None:
     """Change `mtime_ns` sans dépendre de la finesse de l'horloge du système de fichiers."""
     etat = fichier.stat()
     os.utime(fichier, ns=(etat.st_atime_ns, etat.st_mtime_ns + secondes * 10**9))
+
+
+def _jonction(cible: Path, lien: Path) -> None:
+    """Jonction Windows (sans privilège) ou lien symbolique de dossier ailleurs."""
+    try:
+        if sys.platform == "win32":
+            import _winapi
+
+            _winapi.CreateJunction(str(cible), str(lien))
+        else:
+            lien.symlink_to(cible, target_is_directory=True)
+    except (OSError, AttributeError):
+        pytest.skip("ni jonction ni lien de dossier sur ce poste")
 
 
 def _doc_ids(resultat: dict) -> list[str]:
@@ -295,6 +309,43 @@ def test_history_annulee_et_annulation_ne_sont_pas_rendues():
     res = index.chercher("trompeur correctif", projet=PROJET)
     assert res["resultats"] == []
     assert res["omis"] == {"annulee": 1, "annulation": 1}
+
+
+def test_fiche_expiree_traitee_comme_stale_en_recherche():
+    # verified_at 2026-12-01 + 365 jours : valide jusqu'au 2027-12-01 inclus.
+    _fiche(PROJET, "a", "mémoire datée", "")
+    _fiche(PROJET, "b", "mémoire longue", "", ttl_days=3650)
+    _fiche(PROJET, "c", "mémoire sans fin", "", verified_at="9999-12-01", ttl_days=3650)
+    res = index.chercher("memoire", projet=PROJET, aujourd_hui="2027-12-01")
+    assert sorted(_doc_ids(res)) == [f"records/{PROJET}/{s}" for s in "abc"]
+    assert res["omis"] == {}
+    res = index.chercher("memoire", projet=PROJET, aujourd_hui=date(2027, 12, 2))
+    assert sorted(_doc_ids(res)) == [f"records/{PROJET}/b", f"records/{PROJET}/c"]
+    assert res["omis"] == {"expire": 1}
+    assert "mémoire datée" not in res["texte"]
+    with pytest.raises(ValueError):
+        index.chercher("memoire", projet=PROJET, aujourd_hui="hier")
+    with pytest.raises(TypeError):
+        index.chercher("memoire", projet=PROJET, aujourd_hui=20271202)
+
+
+def test_correspondances_au_dela_de_la_limite_comptees():
+    for i in range(60):
+        _fiche(PROJET, f"f{i:02d}", f"mémoire {i}", "")
+    res = index.chercher("memoire", projet=PROJET, max_tokens=4000)
+    assert res["omis"]["limite"] == 10
+    assert len(res["resultats"]) + res["omis"].get("budget", 0) == 50
+
+
+def test_dossier_state_en_jonction_compte_en_portee_par_defaut(tmp_path):
+    ailleurs = tmp_path / "ailleurs"
+    ailleurs.mkdir()
+    chemins.memoire().mkdir(parents=True, exist_ok=True)
+    _jonction(ailleurs, chemins.memoire() / "state")
+    _fiche(PROJET, "ok", "mémoire", "")
+    res = index.chercher("memoire", projet=PROJET)
+    assert _doc_ids(res) == [f"records/{PROJET}/ok"]
+    assert res["omis"] == {"lien": 1}
 
 
 def test_fiche_stale_et_deprecated_non_rendues_mais_comptees():

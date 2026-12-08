@@ -10,15 +10,20 @@ API publique :
   si `(mtime_ns, taille)` a changé), compteurs `ajoutes`, `modifies`, `supprimes`, `inchanges`,
   `illisibles` (lecture impossible : réessayée à l'appel suivant), `doublons` (doc_id déjà pris) ;
 - `chercher(requete, *, projet, toutes_cles=False, couche=None, inclure_flags=False,
-  max_tokens=1200) -> dict` : réindexe puis cherche, rend `{"texte", "tokens_estimes",
-  "resultats": [{"doc_id", "couche", "scope", "score"}], "omis": {raison: n}}`.
+  max_tokens=1200, aujourd_hui=None) -> dict` : réindexe puis cherche, rend `{"texte",
+  "tokens_estimes", "resultats": [{"doc_id", "couche", "scope", "score"}], "omis": {raison: n}}`.
 
 `chercher` :
 - portée : `projet` et `_global`, ou tous les scopes si `toutes_cles` ; `projet=None` sans
   `toutes_cles` : `_global` seul ; `couche` ∈ `state`, `history`, `records`, `flags` ;
-- requête : mots (`\\w+`) en nombre de 16 au plus, chacun entre guillemets, reliés par `OR` ;
-  aucune syntaxe FTS5 brute ; résultats triés par `bm25` ; seules les entrées `active` sont
-  rendues (pas de fiche `stale`/`deprecated`, d'history annulée ou d'annulation) ;
+- requête : mots (`\\w+`) en nombre de 16 au plus, chacun entre guillemets, reliés par `OR`
+  (rappel d'abord : une note de mémoire qui ne contient qu'une partie des mots reste utile, et
+  `bm25` classe en tête celles qui en contiennent le plus) ; aucune syntaxe FTS5 brute ; résultats
+  triés par `bm25`, `MAX_CANDIDATS` au plus examinés ; seules les entrées `active` non expirées
+  sont rendues (pas de fiche `stale`/`deprecated`/expirée, d'history annulée ou d'annulation) ;
+- expiration : comme `empaqueter_contexte`, une fiche est expirée quand
+  `aujourd_hui > verified_at + ttl_days` (`aujourd_hui` : `datetime.date` ou `AAAA-MM-JJ`, date
+  locale du jour par défaut) ; elle est traitée comme `stale` sans réécriture (R9, R10) ;
 - `max_tokens` : entier de 400 à 4000 (sinon `ValueError`, comme `empaqueter_contexte`) ; le texte
   entier (préambule, délimiteurs) tient dans `estimer_tokens(texte) <= max_tokens`, un bloc qui ne
   tient pas est sauté ; `texte` est `""` s'il n'y a aucun bloc ;
@@ -27,10 +32,11 @@ API publique :
 - les flags (avec `inclure_flags`) figurent dans `resultats` mais jamais dans `texte` : le cadrage
   n'a pas d'identifiant pour eux et leur texte libre n'entre pas dans un contexte ;
 - `omis` : compte par raison (`secret`, `invalide`, `lien` : fichiers refusés de la portée,
-  indépendamment de la requête ; `stale`, `deprecated`, `annulee`, `annulation` : correspondances
-  de la requête non rendues ; `budget`, `doublon`) ; les raisons à zéro sont absentes. Un contenu
-  indexé est re-filtré par `est_secret_probable` à la lecture : suspect, il est omis (`secret`).
-  L'expiration `ttl_days` n'est pas appliquée par `chercher` (seulement par `context_pack`).
+  indépendamment de la requête, un dossier `state/`, `history/`, `records/` ou `flags/` en lien
+  compté quelle que soit la portée ; `stale`, `deprecated`, `expire`, `annulee`, `annulation` :
+  correspondances de la requête non rendues ; `budget` ; `limite` : correspondances actives
+  au-delà des `MAX_CANDIDATS` premières) ; les raisons à zéro sont absentes. Un contenu indexé est
+  re-filtré par `est_secret_probable` à la lecture : suspect, il est omis (`secret`).
 
 Base corrompue (`sqlite3.DatabaseError` pure) ou `user_version` différent de 1 : suppression et
 reconstruction ; suppression impossible (fichier ouvert sous Windows) : base `:memory:` pour
@@ -45,6 +51,7 @@ import sqlite3
 import stat
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from pilotage import chemins
@@ -65,7 +72,7 @@ _MOT = re.compile(r"\w+")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents(
     doc_id TEXT PRIMARY KEY, couche TEXT, scope TEXT, chemin TEXT, mtime_ns INT, taille INT,
-    status TEXT, verified_at TEXT, trust TEXT, contenu TEXT);
+    status TEXT, verified_at TEXT, trust TEXT, contenu TEXT, expire_apres TEXT);
 CREATE INDEX IF NOT EXISTS documents_chemin ON documents(chemin);
 CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
     doc_id UNINDEXED, titre, corps, tags, tokenize='unicode61 remove_diacritics 2');
@@ -97,6 +104,7 @@ class _Doc:
     titre: str = ""
     corps: str = ""
     tags: str = ""
+    expire_apres: str = "9999-12-31"  # dernier jour de validité (fiches seulement)
 
 
 # --- Connexion ------------------------------------------------------------------------------
@@ -328,9 +336,15 @@ def _docs_record(fichier: _Fichier) -> list[_Doc]:
     record, raison = records.lire_fiche(absolu, fichier.scope, slug)
     if record is None:
         return [_omis(fichier, raison)]
+    try:
+        verifie = date.fromisoformat(record["verified_at"])
+        expire_apres = (verifie + timedelta(days=record["ttl_days"])).isoformat()
+    except OverflowError:  # au-delà de 9999-12-31 : jamais expirée
+        expire_apres = "9999-12-31"
     return [_Doc(
         f"records/{record['id']}", record["scope"], record["status"], record["verified_at"],
         "curated", record["titre"], record["corps"], " ".join(record.get("tags") or []),
+        expire_apres,
     )]
 
 
@@ -383,9 +397,9 @@ def _inserer(conn: sqlite3.Connection, fichier: _Fichier, doc: _Doc) -> bool:
     couche = fichier.couche
     contenu = "\n".join((doc.titre, doc.corps, doc.tags))
     curseur = conn.execute(
-        "INSERT OR IGNORE INTO documents VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO documents VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (doc.doc_id, couche, doc.scope, fichier.chemin, fichier.mtime_ns, fichier.taille,
-         doc.status, doc.verified_at, doc.trust, contenu),
+         doc.status, doc.verified_at, doc.trust, contenu, doc.expire_apres),
     )
     if curseur.rowcount == 0:
         return False
@@ -451,6 +465,19 @@ def _requete_fts(requete: str) -> str:
     return " OR ".join(f'"{mot}"' for mot in mots)
 
 
+def _jour(valeur: object) -> str:
+    """Date du jour en `AAAA-MM-JJ` (comparable aux `expire_apres` indexés)."""
+    if valeur is None:
+        return date.today().isoformat()
+    if isinstance(valeur, datetime):
+        return valeur.date().isoformat()
+    if isinstance(valeur, date):
+        return valeur.isoformat()
+    if isinstance(valeur, str):
+        return date.fromisoformat(valeur).isoformat()
+    raise TypeError("aujourd_hui : datetime.date ou chaîne AAAA-MM-JJ attendue")
+
+
 def _valider_max_tokens(max_tokens: object) -> int:
     if type(max_tokens) is not int or not MAX_TOKENS_MIN <= max_tokens <= MAX_TOKENS_MAX:
         raise ValueError(f"max_tokens : entier de {MAX_TOKENS_MIN} à {MAX_TOKENS_MAX} attendu")
@@ -458,15 +485,20 @@ def _valider_max_tokens(max_tokens: object) -> int:
 
 
 def _portee(
-    projet: str | None, toutes_cles: bool, couche: str | None, inclure_flags: bool
+    projet: str | None, toutes_cles: bool, couche: str | None, inclure_flags: bool,
+    sans_scope: bool = False,
 ) -> tuple[str, list[str]]:
+    """Clause SQL de portée ; `sans_scope` y ajoute les dossiers entiers en lien (scope `""`)."""
     clauses: list[str] = []
     params: list[str] = []
     if not toutes_cles:
         scopes = [ids.CLE_GLOBALE]
         if projet is not None:
             scopes.insert(0, ids.valider_cle_projet(projet))
-        clauses.append(f"d.scope IN ({','.join('?' * len(scopes))})")
+        clause = f"d.scope IN ({','.join('?' * len(scopes))})"
+        clauses.append(
+            f"({clause} OR (d.scope = '' AND d.status = 'omis:lien'))" if sans_scope else clause
+        )
         params += scopes
     if couche is not None:
         if couche not in COUCHES:
@@ -481,9 +513,10 @@ def _portee(
 
 
 def _chercher(
-    conn: sqlite3.Connection, requete: str, portee: str, params: list[str], max_tokens: int,
-    nonce: str,
+    conn: sqlite3.Connection, requete: str, portees: tuple[tuple[str, list[str]], ...],
+    max_tokens: int, nonce: str, jour: str,
 ) -> dict:
+    (portee, params), (portee_omis, params_omis) = portees
     omis: dict[str, int] = {}
 
     def compter(raison: str, n: int = 1) -> None:
@@ -491,9 +524,9 @@ def _chercher(
             omis[raison] = omis.get(raison, 0) + n
 
     for raison, n in conn.execute(
-        f"SELECT d.status, count(*) FROM documents d WHERE d.status LIKE 'omis:%'{portee} "
+        f"SELECT d.status, count(*) FROM documents d WHERE d.status LIKE 'omis:%'{portee_omis} "
         "GROUP BY d.status",
-        params,
+        params_omis,
     ):
         compter(raison.removeprefix("omis:"), n)
     fts = _requete_fts(requete)
@@ -501,19 +534,24 @@ def _chercher(
     resultats: list[dict] = []
     if fts:
         for statut, n in conn.execute(
-            "SELECT d.status, count(*) FROM documents_fts JOIN documents d ON d.rowid = "
-            "documents_fts.rowid WHERE documents_fts MATCH ? AND d.status != 'active' "
-            f"AND d.status NOT LIKE 'omis:%'{portee} GROUP BY d.status",
-            [fts, *params],
+            "SELECT CASE WHEN d.status = 'active' THEN 'expire' ELSE d.status END, count(*) "
+            "FROM documents_fts JOIN documents d ON d.rowid = documents_fts.rowid "
+            "WHERE documents_fts MATCH ? AND (d.status != 'active' OR d.expire_apres < ?) "
+            f"AND d.status NOT LIKE 'omis:%'{portee} GROUP BY 1",
+            [fts, jour, *params],
         ):
             compter(statut, n)
+        actives = (
+            "FROM documents_fts JOIN documents d ON d.rowid = documents_fts.rowid "
+            f"WHERE documents_fts MATCH ? AND d.status = 'active' AND d.expire_apres >= ?{portee} "
+        )
+        total = conn.execute(f"SELECT count(*) {actives}", [fts, jour, *params]).fetchone()[0]
+        compter("limite", max(0, total - MAX_CANDIDATS))
         lignes = conn.execute(
             "SELECT d.doc_id, d.couche, d.scope, d.trust, d.contenu, documents_fts.titre, "
-            "snippet(documents_fts, -1, '', '', '…', 32), bm25(documents_fts) "
-            "FROM documents_fts JOIN documents d ON d.rowid = documents_fts.rowid "
-            f"WHERE documents_fts MATCH ? AND d.status = 'active'{portee} "
+            f"snippet(documents_fts, -1, '', '', '…', 32), bm25(documents_fts) {actives}"
             "ORDER BY bm25(documents_fts), d.doc_id LIMIT ?",
-            [fts, *params, MAX_CANDIDATS],
+            [fts, jour, *params, MAX_CANDIDATS],
         ).fetchall()
         for doc_id, couche, scope, trust, contenu, titre, extrait, rang in lignes:
             if noyau_texte.est_secret_probable(contenu):
@@ -552,20 +590,25 @@ def chercher(
     couche: str | None = None,
     inclure_flags: bool = False,
     max_tokens: int = MAX_TOKENS_DEFAUT,
+    aujourd_hui: date | str | None = None,
 ) -> dict:
     """Réindexe puis cherche `requete` ; résultat décrit dans le docstring du module.
 
-    `ValueError` (`ErreurId` comprise) pour un `projet`, une `couche` ou un `max_tokens` refusé,
-    `TypeError` si `requete` n'est pas une chaîne.
+    `ValueError` (`ErreurId` comprise) pour un `projet`, une `couche`, un `max_tokens` ou une date
+    refusés, `TypeError` si `requete` n'est pas une chaîne ou `aujourd_hui` d'un autre type.
     """
     if not isinstance(requete, str):
         raise TypeError("requete : chaîne attendue")
     max_tokens = _valider_max_tokens(max_tokens)
-    portee, params = _portee(projet, toutes_cles, couche, inclure_flags)
+    jour = _jour(aujourd_hui)
+    portees = (
+        _portee(projet, toutes_cles, couche, inclure_flags),
+        _portee(projet, toutes_cles, couche, inclure_flags, sans_scope=True),
+    )
     nonce = os.urandom(16).hex()
 
     def operation(conn: sqlite3.Connection) -> dict:
         _reindexer(conn, inclure_flags)
-        return _chercher(conn, requete, portee, params, max_tokens, nonce)
+        return _chercher(conn, requete, portees, max_tokens, nonce, jour)
 
     return _executer(operation)
