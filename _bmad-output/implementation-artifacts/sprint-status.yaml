@@ -114,3 +114,15 @@ development_status:
   9-3-rapport-hebdomadaire-généré-par-sync: done
   9-4-rapport-de-la-semaine-dans-l-appli-v0-7-0: done
   epic-9-retrospective: optional
+
+  palier-1: in-progress  # specs/p1-memoire-mcp-socle.md, run-autonome.md (sprint 10)
+  p1-0-squelette-chemins-et-couches: backlog
+  p1-1-identifiants-et-schemas-memoire: backlog
+  p1-2-cadrage-et-packing-memoire: backlog
+  p1-3-stockage-memoire: backlog
+  p1-4-index-sqlite-fts5: backlog
+  p1-5-sync-git-memoire: backlog
+  p1-6-api-et-cli-memoire: backlog
+  p1-7-serveur-mcp-stdio: backlog
+  p1-8-skills-portables-et-docs-v0-8-0: backlog
+  p1-9-recette-multi-agents-humaine: backlog
