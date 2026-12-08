@@ -173,7 +173,8 @@ def empaqueter_contexte(
     décroissant, puis `id` (`trust=curated`) ; 3. les `MAX_HISTORY` History les plus récentes par
     `id` décroissant, hors annulations et entrées annulées (`trust=agent_history`) ; le parcours
     s'arrête à la cinquième retenue : rien de plus ancien n'est rendu ni listé dans `omis`
-    (annulations comprises), qui reste borné quelle que soit la taille du journal ; 4. la ligne
+    (annulations comprises) ; seules les entrées plus récentes que la cinquième retenue
+    (annulations, annulées, suspectes) y figurent ; 4. la ligne
     `ligne_flags(nb_flags)`, hors cadre, toujours présente.
 
     Budget : `estimer_tokens(texte) <= max_tokens`, préambule, délimiteurs et ligne des flags
@@ -267,7 +268,7 @@ def empaqueter_contexte(
         else:
             retenues.append((identifiant, entree))
             if len(retenues) == MAX_HISTORY:
-                break  # `omis` reste borné : rien n'est listé au-delà de la cinquième retenue
+                break  # rien n'est listé dans `omis` au-delà de la cinquième retenue
     for identifiant, entree in retenues:
         if not placer(identifiant, "agent_history", _rendre_history(entree)):
             omis.append({"id": identifiant, "raison": "budget"})
