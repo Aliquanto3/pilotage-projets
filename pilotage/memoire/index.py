@@ -38,7 +38,8 @@ API publique :
   au-delà des `MAX_CANDIDATS` premières) ; les raisons à zéro sont absentes. Un contenu indexé est
   re-filtré par `est_secret_probable` à la lecture : suspect, il est omis (`secret`).
 
-Base corrompue (`sqlite3.DatabaseError` pure) ou `user_version` différent de 1 : suppression et
+Base corrompue (`sqlite3.DatabaseError` pure), `user_version` différent de 1 ou colonnes de
+`documents` différentes de `_COLONNES` (schéma antérieur à version égale) : suppression et
 reconstruction ; suppression impossible (fichier ouvert sous Windows) : base `:memory:` pour
 l'appel. Le verrou `stockage.verrou()` n'est pas pris : WAL et `busy_timeout` suffisent à l'index
 et les fichiers sont lus tels quels (écritures atomiques).
@@ -77,6 +78,10 @@ CREATE INDEX IF NOT EXISTS documents_chemin ON documents(chemin);
 CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
     doc_id UNINDEXED, titre, corps, tags, tokenize='unicode61 remove_diacritics 2');
 """
+_COLONNES = frozenset({
+    "doc_id", "couche", "scope", "chemin", "mtime_ns", "taille", "status", "verified_at", "trust",
+    "contenu", "expire_apres",
+})
 
 
 class _Reconstruire(Exception):
@@ -140,6 +145,9 @@ def _ouvrir(cible: str | Path) -> sqlite3.Connection:
                     conn.execute("ROLLBACK")
                 raise
         if version != VERSION:
+            raise _Reconstruire
+        colonnes = {ligne[1] for ligne in conn.execute("PRAGMA table_info(documents)")}
+        if colonnes != _COLONNES:  # schéma d'un état antérieur à version égale
             raise _Reconstruire
     except BaseException:
         conn.close()

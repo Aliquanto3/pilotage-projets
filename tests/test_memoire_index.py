@@ -329,6 +329,16 @@ def test_fiche_expiree_traitee_comme_stale_en_recherche():
         index.chercher("memoire", projet=PROJET, aujourd_hui=20271202)
 
 
+def test_expiration_suit_la_modification_de_la_fiche():
+    _fiche(PROJET, "a", "mémoire datée", "")
+    assert index.chercher("memoire", projet=PROJET, aujourd_hui="2027-12-02")["omis"] == {
+        "expire": 1
+    }
+    _fiche(PROJET, "a", "mémoire datée", "", ttl_days=3650)  # taille changée : réindexée
+    res = index.chercher("memoire", projet=PROJET, aujourd_hui="2027-12-02")
+    assert _doc_ids(res) == [f"records/{PROJET}/a"] and res["omis"] == {}
+
+
 def test_correspondances_au_dela_de_la_limite_comptees():
     for i in range(60):
         _fiche(PROJET, f"f{i:02d}", f"mémoire {i}", "")
@@ -442,6 +452,21 @@ def test_user_version_different_reconstruit():
     conn = sqlite3.connect(chemins.index_memoire())
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
     conn.close()
+
+
+def test_colonnes_anciennes_a_version_egale_reconstruites():
+    chemin = chemins.index_memoire()
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(chemin)
+    conn.execute(
+        "CREATE TABLE documents(doc_id TEXT PRIMARY KEY, couche TEXT, scope TEXT, chemin TEXT, "
+        "mtime_ns INT, taille INT, status TEXT, verified_at TEXT, trust TEXT, contenu TEXT)"
+    )
+    conn.execute("PRAGMA user_version=1")
+    conn.commit()
+    conn.close()
+    _fiche(PROJET, "a", "mémoire", "")
+    assert _doc_ids(index.chercher("memoire", projet=PROJET)) == [f"records/{PROJET}/a"]
 
 
 def test_tables_sans_version_reconstruites():
