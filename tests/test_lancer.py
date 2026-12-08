@@ -7,8 +7,15 @@ import lancer
 from tests.test_imports import RACINE_DEPOT
 
 
-def test_cinq_sous_commandes():
-    assert list(lancer.SOUS_COMMANDES) == ["scan", "sync", "appli", "installer-reglages", "rapport"]
+def test_six_sous_commandes():
+    assert list(lancer.SOUS_COMMANDES) == [
+        "scan",
+        "sync",
+        "appli",
+        "installer-reglages",
+        "rapport",
+        "memoire",
+    ]
 
 
 def test_appli_option_inconnue_rend_2(capsys):
