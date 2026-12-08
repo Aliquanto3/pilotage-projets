@@ -13,18 +13,23 @@ API publique (aucun `print` ; toute erreur dérive d'`ErreurSync`, message prêt
 Déroulé de `synchroniser` sur la branche `main` :
 1. `depot_memoire()` lu une seule fois ; clone absent : contrôle (URL que `git clone` contactera,
    `insteadOf` compris, puis `isPrivate`), puis clone.
-2. Contrôle avant le pull : toutes les URL de fetch et de push d'`origin` (brutes et effectives)
-   désignent `depot_memoire`, puis `isPrivate`.
-3. Sous `stockage.verrou()` (aucune écriture d'agent à moitié faite) : `.gitattributes`, refus de
-   tout lien ou jonction sous `state/`, `history/`, `flags/` ; sauf `pull_seul` : index vidé,
-   `git add -- state/ history/ flags/ .gitattributes ':(exclude)*.tmp'` (jamais `-A`, jamais
-   `records/`, jamais un `*.tmp` d'écriture atomique), commit `memoire(<pc>): AAAA-MM-JJ HH:MM`
-   (heure locale du PC, comme les commits `etat(<pc>)` de `sync`) ; puis
-   `git pull --rebase --autostash origin main`. Le commit précède le pull : un conflit est alors
-   un conflit de rebase, abandonné (`rebase --abort`) sans rien perdre (le commit local reste).
-4. Sauf `pull_seul`, s'il y a des commits à envoyer : contrôle complet juste avant chaque push,
-   `git push origin main` sans force ; refus `non-fast-forward` : pause aléatoire, nouveau
-   contrôle, pull sous verrou, nouvel essai ; `ESSAIS_PUSH` essais au plus.
+2. Contrôle avant le fetch : toutes les URL de fetch et de push d'`origin` (brutes et
+   effectives) désignent `depot_memoire`, puis `isPrivate`.
+3. Hors verrou (réseau, jusqu'à `DELAI_GIT_S`) : `git fetch origin main`. Le verrou n'est jamais
+   tenu pendant un appel réseau : les écritures d'agent n'attendent que `DELAI_VERROU` (5 s).
+4. Sous `stockage.verrou()` (opérations locales seulement) : clone sur `main` sans rebase en cours
+   (sinon `ConflitSync`, rien n'est abandonné), `.gitattributes`, refus de tout lien ou jonction
+   sous `state/`, `history/`, `flags/` ; sauf `pull_seul` : index vidé,
+   `git add -- state/ history/ flags/ .gitattributes ':(exclude,icase)*.tmp'` (jamais `-A`,
+   jamais `records/`, jamais un `*.tmp` d'écriture atomique), commit
+   `memoire(<pc>): AAAA-MM-JJ HH:MM` (heure locale du PC, comme les commits `etat(<pc>)` de
+   `sync`) ; puis `git rebase --autostash origin/main`. Le commit précède le rebase : un conflit
+   est alors un conflit de rebase, abandonné (`rebase --abort`) sans rien perdre (le commit local
+   reste).
+5. Sauf `pull_seul`, s'il y a des commits à envoyer : contrôle complet juste avant chaque push,
+   `git push origin main` sans force, hors verrou ; refus `non-fast-forward` : pause aléatoire,
+   nouveau contrôle, fetch hors verrou, rebase sous verrou, nouvel essai ; `ESSAIS_PUSH` essais
+   au plus.
 """
 
 import contextlib
@@ -44,7 +49,7 @@ from pilotage.memoire import stockage
 
 BRANCHE = "main"
 DOSSIERS = ("state", "history", "flags")
-EXCLUSION_TMP = ":(exclude)*.tmp"
+EXCLUSION_TMP = ":(exclude,icase)*.tmp"  # `B.TMP` exclu aussi
 GITATTRIBUTES = ".gitattributes"
 LIGNES_GITATTRIBUTES = ("* text eol=lf", "history/*.jsonl merge=union")
 DELAI_GIT_S = 120.0
@@ -95,7 +100,7 @@ class VerrouOccupe(ErreurSync, stockage.ErreurVerrou):
 @dataclass
 class Resultat:
     clone: bool = False  # clone initial fait par cet appel
-    tire: bool = False  # pull --rebase fait (faux si `main` n'existe pas encore sur le distant)
+    tire: bool = False  # fetch et rebase faits (faux si `main` n'existe pas encore sur le distant)
     commit: bool = False  # commit local créé par cet appel
     pousse: bool = False  # push réussi
     essais: int = 0  # essais de push
@@ -253,7 +258,13 @@ def cloner(clone: Path, depot: str) -> None:
 
 
 def verifier_clone(clone: Path) -> None:
-    """Le clone est la racine de son dépôt git et sur `main`, sinon `ErreurGit`."""
+    """Le clone est la racine de son dépôt git, sans rebase en cours et sur `main`, sinon
+    `ConflitSync` (rebase en cours, laissé intact) ou `ErreurGit`."""
+    if _rebase_en_cours(clone):
+        raise ConflitSync(
+            "rebase en cours dans le clone mémoire : terminez-le (git rebase --continue) ou "
+            "annulez-le (git rebase --abort), puis relancez la synchronisation"
+        )
     racine = git_ok(["rev-parse", "--show-toplevel"], clone).strip()
     if Path(racine).resolve() != clone.resolve():
         raise ErreurGit("le dossier mémoire n'est pas la racine de son clone git")
@@ -381,20 +392,27 @@ def distant_a_main(clone: Path) -> bool:
     return True
 
 
-def tirer(clone: Path) -> bool:
-    """`git pull --rebase --autostash origin main` ; faux si `main` n'existe pas encore.
+def recuperer(clone: Path) -> bool:
+    """Réseau, hors verrou : `git fetch origin main` ; faux si `main` n'existe pas encore."""
+    if not distant_a_main(clone):
+        return False
+    if git(["fetch", "--quiet", "origin", BRANCHE], clone).returncode != 0:
+        raise ErreurGit("git fetch a échoué : dépôt mémoire injoignable")
+    return True
+
+
+def integrer(clone: Path) -> None:
+    """Local, sous verrou : `git rebase --autostash origin/main` (après `recuperer`).
 
     Rebase en conflit : `rebase --abort`, puis `ConflitSync` (le clone reste sur ses commits).
     Autostash réappliqué en conflit (git sort 0) : fichiers remis à `HEAD`, modifications
     locales gardées dans le stash, puis `ConflitSync`.
     """
-    if not distant_a_main(clone):
-        return False
+    distant = f"refs/remotes/origin/{BRANCHE}"
     if not _a_ref(clone, "HEAD"):  # clone d'un dépôt vide qu'un autre PC a rempli depuis
-        git_ok(["fetch", "--quiet", "origin", BRANCHE], clone)
-        git_ok(["checkout", "--quiet", "-B", BRANCHE, f"origin/{BRANCHE}"], clone)
-        return True
-    resultat = git(["pull", "--quiet", "--rebase", "--autostash", "origin", BRANCHE], clone)
+        git_ok(["checkout", "--quiet", "-B", BRANCHE, distant], clone)
+        return
+    resultat = git(["rebase", "--quiet", "--autostash", distant], clone)
     if resultat.returncode == 0:
         conflits = _non_fusionnes(clone)
         if conflits:
@@ -404,14 +422,14 @@ def tirer(clone: Path) -> bool:
                 "conflit entre les modifications locales et le dépôt mémoire : elles sont "
                 "gardées dans le stash git du clone (git stash list)"
             )
-        return True
+        return
     if _rebase_en_cours(clone):
         git_ok(["rebase", "--abort"], clone)
         raise ConflitSync(
             "conflit entre ce PC et le dépôt mémoire : rebase abandonné, commit local conservé, "
             "résolution manuelle nécessaire dans le clone"
         )
-    raise ErreurGit("git pull a échoué : dépôt mémoire injoignable ou clone invalide")
+    raise ErreurGit("git rebase a échoué : clone mémoire invalide")
 
 
 def a_pousser(clone: Path) -> bool:
@@ -468,16 +486,16 @@ def synchroniser(*, pull_seul: bool = False) -> Resultat:
         controler(clone, depot)
         cloner(clone, depot)
         resultat.clone = True
-    verifier_clone(clone)
     controler(clone, depot)
+    resultat.tire = recuperer(clone)  # réseau : hors verrou
     with _sous_verrou():
-        if _rebase_en_cours(clone):  # cycle interrompu : on repart du dernier commit
-            git_ok(["rebase", "--abort"], clone)
+        verifier_clone(clone)
         if not pull_seul:
             _ecrire_gitattributes(clone)
             refuser_liens(clone)
             resultat.commit = commiter(clone)
-        resultat.tire = tirer(clone)
+        if resultat.tire:
+            integrer(clone)
         if pull_seul:
             _ecrire_gitattributes(clone)
     if not pull_seul and a_pousser(clone):
@@ -499,9 +517,11 @@ def _pousser_avec_essais(clone: Path, depot: str, resultat: Resultat) -> None:
                     "PC, relancez la synchronisation"
                 ) from None
             _attendre(_pause())
-            controler(clone, depot)  # avant le pull
+            controler(clone, depot)  # avant le fetch
+            recuperer(clone)  # réseau : hors verrou
             with _sous_verrou():
-                tirer(clone)
+                verifier_clone(clone)
+                integrer(clone)
             continue
         resultat.pousse = True
         return

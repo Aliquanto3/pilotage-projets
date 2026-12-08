@@ -292,12 +292,18 @@ def test_push_insteadof_vers_un_autre_depot_refuse(tmp_path, nu, gh):
     assert g(["--git-dir", str(autre), "for-each-ref"]) == ""
 
 
-def test_insteadof_avant_clone_vers_un_autre_depot_refuse(tmp_path, nu, gh, monkeypatch):
-    monkeypatch.setattr(sync_git, "depot_de_url", lambda url: None if "file:" in url else DEPOT)
+def test_insteadof_avant_clone_vers_un_autre_depot_refuse(tmp_path, nu, gh):
+    autre = tmp_path / "autre.git"
+    g(["init", "--quiet", "--bare", str(autre)])
+    config = tmp_path / "gitconfig"
+    config.write_text(
+        config.read_text("utf-8").replace(nu.as_uri(), autre.as_uri()), encoding="utf-8"
+    )
     with pytest.raises(sync_git.DepotNonPrive, match="ne désigne pas"):
         sync_git.synchroniser()
     assert gh.appels == []
     assert not (clone() / ".git").exists()
+    assert g(["--git-dir", str(autre), "for-each-ref"]) == ""
 
 
 # --- Commit limité -------------------------------------------------------------------------------
@@ -311,6 +317,7 @@ def test_commit_limite_a_state_history_flags_sans_tmp_ni_records(nu, gh):
     poser(m, "flags/f1.json", "{}\n")
     poser(m, "state/p.json.tmp", "partiel")
     poser(m, "flags/f2.json.tmp", "partiel")
+    poser(m, "flags/F3.JSON.TMP", "partiel")  # casse indifférente (Windows)
     poser(m, "records/_global/regle.md", "# humain\n")
     poser(m, "notes.txt", "hors couches\n")
     g(["add", "--", "records/_global/regle.md"], m)  # indexé à la main : jamais commité
@@ -523,22 +530,58 @@ def test_verrou_tenu_par_un_autre_processus(monkeypatch, nu, gh):
     assert sync_git.synchroniser().pousse is True
 
 
-def test_sync_sous_verrou_bloque_les_ecritures(monkeypatch, nu, gh):
-    """Pendant le pull, le verrou de la mémoire est tenu : une écriture d'agent attend."""
+def test_verrou_libre_pendant_le_reseau_tenu_pendant_le_rebase(monkeypatch, tmp_path, nu, gh):
+    """Réseau (ls-remote, fetch, push) hors verrou : une écriture d'agent passe ; commit et
+    rebase sous verrou : elle attend."""
+    amorcer(tmp_path, nu)
     sync_git.synchroniser()
-    vu = []
-    vrai = sync_git.tirer
+    autre = autre_clone(tmp_path, nu)
+    pousser_depuis(autre, "state/q.json", "{}\n")
+    poser(clone(), "state/p.json", "{}\n")
+    vrai = sync_git.git
+    vus = {}
 
-    def tirer(chemin):
-        with pytest.raises(stockage.ErreurVerrou):
-            with stockage.verrou(delai=0.2):
-                pass
-        vu.append(True)
-        return vrai(chemin)
+    def git_espion(args, cwd=None):
+        commande = next(a for a in args if not a.startswith("-"))
+        if commande in ("ls-remote", "fetch", "push", "commit", "rebase"):
+            try:
+                with stockage.verrou(delai=0.2):
+                    vus[commande] = "libre"
+            except stockage.ErreurVerrou:
+                vus[commande] = "tenu"
+        return vrai(args, cwd)
 
-    monkeypatch.setattr(sync_git, "tirer", tirer)
+    monkeypatch.setattr(sync_git, "git", git_espion)
+    resultat = sync_git.synchroniser()
+    assert resultat.pousse is True
+    assert vus == {
+        "ls-remote": "libre", "fetch": "libre", "push": "libre",
+        "commit": "tenu", "rebase": "tenu",
+    }
+    assert arbre(nu) == [
+        ".gitattributes", "history/p.jsonl", "state/p.json", "state/q.json",
+    ]
+
+
+def test_rebase_en_cours_signale_sans_etre_abandonne(tmp_path, nu, gh):
+    """Rebase laissé en cours (résolution manuelle) : refus clair, rien n'est jeté."""
+    amorcer(tmp_path, nu)
     sync_git.synchroniser()
-    assert vu == [True]
+    autre = autre_clone(tmp_path, nu)
+    pousser_depuis(autre, "state/p.json", '{"v": "autre"}\n')
+    m = clone()
+    poser(m, "state/p.json", '{"v": "local"}\n')
+    g(["commit", "--quiet", "-am", "local"], m)
+    g(["fetch", "--quiet", "origin"], m)
+    assert sync_git.git(["rebase", "origin/main"], m).returncode != 0
+    poser(m, "state/p.json", '{"v": "résolu"}\n')  # résolution manuelle en cours
+    avant = nb_commits(nu)
+    with pytest.raises(sync_git.ConflitSync, match="rebase en cours") as erreur:
+        sync_git.synchroniser()
+    assert "CONFLICT" not in str(erreur.value)
+    assert (m / ".git" / "rebase-merge").is_dir()
+    assert (m / "state" / "p.json").read_text(encoding="utf-8") == '{"v": "résolu"}\n'
+    assert nb_commits(nu) == avant
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="option de lancement propre à Windows")
