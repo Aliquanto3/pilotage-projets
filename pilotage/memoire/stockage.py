@@ -16,6 +16,9 @@ API publique (toute erreur : `ErreurStockage`, dérivée de `ValueError`) :
   existe) ;
 - `record_existe("<scope>/<slug>") -> bool`.
 
+Liens et jonctions sous `memoire()` (internes au clone compris) : refusés à l'écriture
+(`ErreurLien`), ignorés à la lecture (comptés dans `omis`, ou `record_existe` faux).
+
 `Lecture(valeurs, omis)` : `valeurs` liste d'objets validés, `omis` nombre d'entrées illisibles,
 invalides ou suspectes ignorées (jamais masquées). Les objets reçus sont complets (champs serveur
 déjà posés) ; chacun est validé par son schéma avant toute écriture (*fail-closed* : un secret
@@ -23,6 +26,7 @@ refuse la mutation sans `.tmp` ni verrou). Toute entrée relue est revalidée pa
 """
 
 import contextlib
+import errno
 import json
 import os
 import sys
@@ -44,6 +48,10 @@ DELAI_VERROU = 5.0
 _PAUSE_VERROU = 0.05
 _ESSAIS_REMPLACEMENT = 20
 _PAUSE_REMPLACEMENT = 0.05
+# Verrou tenu ailleurs : EACCES / EDEADLOCK (msvcrt), EAGAIN / EWOULDBLOCK (flock).
+_VERROU_OCCUPE = {
+    errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, getattr(errno, "EDEADLOCK", errno.EDEADLK),
+}
 
 
 class ErreurStockage(ValueError):
@@ -73,8 +81,10 @@ def _essayer_verrou(descripteur: int) -> bool:
             msvcrt.locking(descripteur, msvcrt.LK_NBLCK, 1)
         else:
             fcntl.flock(descripteur, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return False
+    except OSError as exc:
+        if exc.errno in _VERROU_OCCUPE:
+            return False
+        raise ErreurStockage(f"verrou de la mémoire inutilisable : {exc}") from exc
     return True
 
 
@@ -94,8 +104,11 @@ def verrou(delai: float = DELAI_VERROU) -> Iterator[None]:
     Non réentrant : ne pas l'ouvrir deux fois dans le même processus.
     """
     chemin = chemins.verrou_memoire()
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-    descripteur = os.open(chemin, os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0), 0o600)
+    try:
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+        descripteur = os.open(chemin, os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0), 0o600)
+    except OSError as exc:
+        raise ErreurStockage(f"verrou de la mémoire inutilisable : {exc}") from exc
     try:
         limite = time.monotonic() + delai
         while not _essayer_verrou(descripteur):
@@ -130,12 +143,27 @@ def _valider(nom: str, objet: object) -> dict:
     return objet  # type: ignore[return-value]
 
 
+class ErreurLien(ErreurStockage):
+    """Un lien symbolique ou une jonction se trouve sur le chemin (dans le clone ou hors de lui)."""
+
+
 def _chemin(*segments: str) -> Path:
-    """Chemin sous `chemins.memoire()` (liens et jonctions sortant du clone refusés)."""
+    """Chemin lexical sous `chemins.memoire()` ; `ErreurLien` si un lien ou une jonction s'y trouve.
+
+    Un lien interne au clone est refusé aussi : il permettrait d'écrire dans `records/` par
+    `state/` ou `history/`. Seule la racine `memoire()` elle-même peut être un lien.
+    """
     try:
-        return chemins.joindre_sous(chemins.memoire(), *segments)
+        racine = chemins.memoire()
+        resolu = chemins.joindre_sous(racine, *segments)
+        lexical = Path(racine).resolve() / ids.joindre(*segments)
     except ids.ErreurId as exc:
+        raise ErreurLien(str(exc)) from None
+    except chemins.ErreurConfiguration as exc:
         raise ErreurStockage(str(exc)) from None
+    if os.path.normcase(str(resolu)) != os.path.normcase(str(lexical)):
+        raise ErreurLien(f"lien ou jonction refusé sous la mémoire : {'/'.join(segments)}")
+    return lexical
 
 
 def _ligne(objet: dict) -> str:
@@ -166,9 +194,13 @@ def _lire_fichier(chemin: Path) -> bytes | None:
 
 def lire_state(cle: str) -> tuple[dict | None, int]:
     """`(state, omis)` : `state` est `None` si le fichier est absent ou omis (`omis` vaut alors
-    1 si le fichier existe mais est illisible, invalide, suspect ou d'un autre projet)."""
+    1 si le fichier existe mais est illisible, invalide, suspect, d'un autre projet ou derrière
+    un lien ou une jonction)."""
     cle = _cle(cle)
-    chemin = _chemin("state", f"{cle}.json")
+    try:
+        chemin = _chemin("state", f"{cle}.json")
+    except ErreurLien:
+        return None, 1
     with verrou():
         donnees = _lire_fichier(chemin)
     if donnees is None:
@@ -189,10 +221,12 @@ def ecrire_state(objet: dict) -> None:
             try:
                 chemins.ecrire_atomique(chemin, contenu)
                 return
-            except PermissionError:  # fichier tenu ouvert un instant (Windows) : nouvel essai
+            except PermissionError as exc:  # fichier tenu ouvert un instant (Windows)
                 if essai == _ESSAIS_REMPLACEMENT - 1:
-                    raise
+                    raise ErreurStockage(f"state : écriture impossible : {exc}") from exc
                 time.sleep(_PAUSE_REMPLACEMENT)
+            except OSError as exc:
+                raise ErreurStockage(f"state : écriture impossible : {exc}") from exc
 
 
 # --- History --------------------------------------------------------------------------------
@@ -218,47 +252,70 @@ def _lire_lignes(chemin: Path, cle: str) -> Lecture:
 def lire_history(cle: str) -> Lecture:
     """Entrées valides de `history/<cle>.jsonl` dans l'ordre du fichier ; les autres sont omises."""
     cle = _cle(cle)
-    chemin = _chemin("history", f"{cle}.jsonl")
+    try:
+        chemin = _chemin("history", f"{cle}.jsonl")
+    except ErreurLien:
+        return Lecture([], 1)
     with verrou():
         return _lire_lignes(chemin, cle)
+
+
+def _ids_existants(chemin: Path) -> dict[str, bytes]:
+    """`id -> ligne brute` des lignes JSON du fichier, sans validation de schéma (O(n) léger)."""
+    donnees = _lire_fichier(chemin)
+    trouves: dict[str, bytes] = {}
+    for brut in (donnees or b"").split(b"\n"):
+        if not brut.strip():
+            continue
+        try:
+            objet = json.loads(brut.decode("utf-8"))
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(objet, dict) and isinstance(objet.get("id"), str):
+            trouves.setdefault(objet["id"], brut)
+    return trouves
 
 
 def ajouter_history(objet: dict) -> None:
     """Valide puis ajoute une ligne à `history/<projet>.jsonl`, sous verrou.
 
-    `annule` doit viser une entrée existante du même fichier, antérieure (id strictement
-    inférieur) et qui n'est pas elle-même une annulation ; un id déjà présent est une collision.
-    Tous les contrôles précèdent l'écriture.
+    `annule` doit viser une entrée valide du même fichier, qui n'est pas elle-même une
+    annulation ; un id déjà présent est une collision. Antériorité : le fichier est en ajout seul
+    sous verrou, donc toute entrée déjà écrite est antérieure (l'ordre des ids ne compte pas :
+    même seconde, suffixe aléatoire, horloges décalées entre PC). Tous les contrôles précèdent
+    l'écriture ; seule la cible est revalidée par son schéma.
     """
     _valider("memoire_history", objet)
     cle = objet["projet"]
     chemin = _chemin("history", f"{cle}.jsonl")
     ligne = (_ligne(objet) + "\n").encode("utf-8")
     with verrou():
-        existantes = {e["id"]: e for e in _lire_lignes(chemin, cle).valeurs}
+        existantes = _ids_existants(chemin)
         if objet["id"] in existantes:
             raise ErreurCollision(f"history : id déjà présent : {objet['id']}")
         annule = objet.get("annule")
         if annule is not None:
-            cible = existantes.get(annule)
-            if cible is None:
+            brut = existantes.get(annule)
+            cible = None if brut is None else _relire(brut, "memoire_history")
+            if cible is None or cible["projet"] != cle:
                 raise ErreurStockage(f"history : annule vise un id inexistant : {annule}")
-            if annule >= objet["id"]:
-                raise ErreurStockage(f"history : annule vise une entrée postérieure : {annule}")
             if "annule" in cible:
                 raise ErreurStockage(f"history : annule vise une annulation : {annule}")
-        chemin.parent.mkdir(parents=True, exist_ok=True)
-        with open(chemin, "ab") as fichier:
-            fin = fichier.tell()
-            if fin:
-                # Ligne précédente tronquée (coupure) : on la referme pour ne pas la souder.
-                with open(chemin, "rb") as lecture:
-                    lecture.seek(fin - 1)
-                    if lecture.read(1) != b"\n":
-                        ligne = b"\n" + ligne
-            fichier.write(ligne)
-            fichier.flush()
-            os.fsync(fichier.fileno())
+        try:
+            chemin.parent.mkdir(parents=True, exist_ok=True)
+            with open(chemin, "ab") as fichier:
+                fin = fichier.tell()
+                if fin:
+                    # Ligne précédente tronquée (coupure) : on la referme pour ne pas la souder.
+                    with open(chemin, "rb") as lecture:
+                        lecture.seek(fin - 1)
+                        if lecture.read(1) != b"\n":
+                            ligne = b"\n" + ligne
+                fichier.write(ligne)
+                fichier.flush()
+                os.fsync(fichier.fileno())
+        except OSError as exc:
+            raise ErreurStockage(f"history : écriture impossible : {exc}") from exc
 
 
 # --- Records (existence seulement) ----------------------------------------------------------
@@ -277,9 +334,11 @@ def _decouper_ref(ref: object) -> tuple[str, str]:
 def record_existe(ref: str) -> bool:
     """Vrai si `records/<scope>/<slug>.md` est un fichier régulier (ni lien, ni jonction)."""
     scope, slug = _decouper_ref(ref)
-    chemin = _chemin("records", scope, f"{slug}.md")
-    brut = chemins.memoire() / "records" / scope / f"{slug}.md"
-    return chemin.is_file() and not brut.is_symlink()
+    try:
+        chemin = _chemin("records", scope, f"{slug}.md")
+    except ErreurLien:
+        return False
+    return chemin.is_file()
 
 
 # --- Flags ----------------------------------------------------------------------------------
@@ -299,9 +358,9 @@ def creer_flag(objet: dict) -> None:
         if not record_existe(cible):
             raise ErreurStockage(f"flag : cible inexistante : {cible}")
     final = _chemin("flags", f"{objet['id']}.json")
-    final.parent.mkdir(parents=True, exist_ok=True)
     temporaire = final.with_name(f"{final.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
     try:
+        final.parent.mkdir(parents=True, exist_ok=True)
         with open(temporaire, "w", encoding="utf-8", newline="") as fichier:
             fichier.write(json.dumps(objet, ensure_ascii=False, indent=2) + "\n")
             fichier.flush()
@@ -310,6 +369,8 @@ def creer_flag(objet: dict) -> None:
             os.link(temporaire, final)
         except FileExistsError:
             raise ErreurCollision(f"flag : id déjà présent : {objet['id']}") from None
+    except OSError as exc:
+        raise ErreurStockage(f"flag : écriture impossible : {exc}") from exc
     finally:
         temporaire.unlink(missing_ok=True)
 
@@ -318,7 +379,10 @@ def lister_flags(projet: str | None = None) -> Lecture:
     """Flags valides (triés par id), ceux de `projet` si donné ; illisibles omis et comptés."""
     if projet is not None:
         projet = _cle(projet)
-    dossier = _chemin("flags")
+    try:
+        dossier = _chemin("flags")
+    except ErreurLien:
+        return Lecture([], 1)
     if not dossier.is_dir():
         return Lecture([], 0)
     valeurs: list[dict] = []

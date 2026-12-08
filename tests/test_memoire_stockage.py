@@ -158,13 +158,34 @@ def test_history_annule_refuse_avant_ecriture():
     avant = (chemins.memoire() / "history" / f"{PROJET}.jsonl").read_bytes()
     cas = [
         (_hist(7, annule=_id(1)), "id inexistant"),
-        (_hist(3, annule=_id(5)), "entrée postérieure"),
         (_hist(8, annule=_id(6)), "vise une annulation"),
     ]
     for objet, message in cas:
         with pytest.raises(ErreurStockage, match=message):
             stockage.ajouter_history(objet)
     assert (chemins.memoire() / "history" / f"{PROJET}.jsonl").read_bytes() == avant
+
+
+def test_history_annule_suit_l_ordre_du_fichier_pas_celui_des_ids():
+    # Même seconde : le suffixe aléatoire de la cible peut être plus grand que celui de
+    # l'annulation ; horloge décalée entre PC : l'annulation peut porter un id plus petit.
+    stockage.ajouter_history(_hist(5, id=_id(5, "ffffffff")))
+    stockage.ajouter_history(_hist(5, id=_id(5, "00000001"), annule=_id(5, "ffffffff")))
+    stockage.ajouter_history(_hist(9))
+    stockage.ajouter_history(_hist(3, annule=_id(9)))
+    assert [e.get("annule") for e in stockage.lire_history(PROJET).valeurs] == [
+        None, _id(5, "ffffffff"), None, _id(9),
+    ]
+
+
+def test_history_annule_ne_vise_pas_une_ligne_omise():
+    chemin = chemins.memoire() / "history" / f"{PROJET}.jsonl"
+    chemin.parent.mkdir(parents=True)
+    chemin.write_text(json.dumps(_hist(1, resume=JETON)) + "\n", encoding="utf-8")
+    with pytest.raises(ErreurStockage, match="id inexistant"):
+        stockage.ajouter_history(_hist(2, annule=_id(1)))
+    with pytest.raises(ErreurCollision):  # l'id reste pris, même par une ligne omise
+        stockage.ajouter_history(_hist(1))
 
 
 def test_history_annule_ne_traverse_pas_les_projets():
@@ -323,6 +344,47 @@ def test_id_de_flag_hostile_refuse():
     assert _fichiers() == []
 
 
+def _jonction(cible: Path, lien: Path) -> None:
+    """Jonction Windows (sans privilège) ou lien symbolique de dossier ailleurs."""
+    try:
+        if sys.platform == "win32":
+            import _winapi
+
+            _winapi.CreateJunction(str(cible), str(lien))
+        else:
+            lien.symlink_to(cible, target_is_directory=True)
+    except (OSError, AttributeError):
+        pytest.skip("ni jonction ni lien de dossier sur ce poste")
+
+
+def test_jonction_interne_ne_permet_pas_d_ecrire_dans_records():
+    racine = chemins.memoire()
+    records = racine / "records" / "_global"
+    records.mkdir(parents=True)
+    for dossier in ("state", "history", "flags"):
+        _jonction(records, racine / dossier)
+    with pytest.raises(stockage.ErreurLien):
+        stockage.ecrire_state(_state())
+    with pytest.raises(stockage.ErreurLien):
+        stockage.ajouter_history(_hist(1))
+    with pytest.raises(stockage.ErreurLien):
+        stockage.creer_flag(_flag(1))
+    assert list(records.iterdir()) == []
+
+
+def test_jonction_ignoree_a_la_lecture_et_comptee():
+    racine = chemins.memoire()
+    vrai = racine / "records" / "_global"
+    vrai.mkdir(parents=True)
+    (vrai / "convention.md").write_text("x", encoding="utf-8")
+    (vrai / f"{PROJET}.json").write_text(json.dumps(_state()), encoding="utf-8")
+    _jonction(vrai, racine / "state")
+    _jonction(vrai, racine / "records" / PROJET)
+    assert stockage.lire_state(PROJET) == (None, 1)
+    assert stockage.record_existe(f"{PROJET}/convention") is False
+    assert stockage.record_existe("_global/convention") is True
+
+
 def test_dossier_lie_hors_du_clone_refuse(tmp_path):
     dehors = tmp_path / "dehors"
     dehors.mkdir()
@@ -363,7 +425,7 @@ def test_verrou_libere_a_la_sortie_meme_en_erreur():
 
 
 def test_verrou_tenu_par_un_autre_processus_erreur_apres_le_delai():
-    enfant = _lancer(_TENIR, "6")
+    enfant = _lancer(_TENIR, "60")  # tué en fin de test : marge large sous charge
     try:
         assert enfant.stdout.readline().strip() == "pris"
         debut = time.monotonic()
