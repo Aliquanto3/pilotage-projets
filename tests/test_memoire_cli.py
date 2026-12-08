@@ -1,0 +1,550 @@
+"""CLI `lancer.py memoire` et API métier de la mémoire (P1.6)."""
+
+import json
+import re
+
+import pytest
+
+import lancer
+from pilotage import chemins
+from pilotage.memoire import api, cli, stockage, sync_git
+from tests import test_memoire_sync as _fixtures_sync
+
+# Fixtures de `test_memoire_sync` : dépôt nu joignable, `gh` doublé, horloge et pause de git.
+environnement = _fixtures_sync.environnement
+gh = _fixtures_sync.gh
+nu = _fixtures_sync.nu
+
+PROJET = "proprio-test--demo"
+LONG = "proprio-test/demo"  # forme `<org>/<nom>` de la même clé
+NONCE = re.compile(r"nonce=([0-9a-f]{32})>>>")
+SECRETS = [
+    "ghp_" + "a" * 36,
+    "sk-" + "b" * 30,
+    "Bearer " + "c" * 30,
+]
+
+
+def lancer_cli(capsys, *arguments: str) -> tuple[int, str, str]:
+    code = cli.main(list(arguments))
+    sortie = capsys.readouterr()
+    return code, sortie.out, sortie.err
+
+
+def fiche(scope: str, slug: str, titre: str, corps: str):
+    lignes = [
+        "schema: 1", f"id: {scope}/{slug}", f"scope: {scope}", f"titre: '{titre}'",
+        "status: active", "verified_at: '2026-12-01'", "ttl_days: 3650", "trust: curated",
+        "evidence:", "  - type: note", "    ref: constat de test",
+    ]
+    fichier = chemins.memoire() / "records" / scope / f"{slug}.md"
+    fichier.parent.mkdir(parents=True, exist_ok=True)
+    fichier.write_text("---\n" + "\n".join(lignes) + "\n---\n" + corps, encoding="utf-8")
+
+
+def fichiers_memoire() -> list[str]:
+    racine = chemins.memoire()
+    if not racine.exists():
+        return []
+    return sorted(p.relative_to(racine).as_posix() for p in racine.rglob("*") if p.is_file())
+
+
+def ecrire_state(capsys, projet: str = LONG) -> None:
+    code, _, err = lancer_cli(
+        capsys, "state", projet, "--agent", "claude-code", "--tache", "Écrire la mémoire",
+        "--prochaine-action", "Relire les fiches", "--branche", "story/p1-6",
+        "--blocage", "aucun", "--fichier", "pilotage/memoire/api.py", "--source", "spec",
+        "--ref", "note:cadrage",
+    )
+    assert (code, err) == (0, "")
+
+
+def ajouter_history(capsys, titre: str = "Choix du nonce") -> str:
+    code, out, err = lancer_cli(
+        capsys, "history", LONG, "--agent", "claude-code", "--type", "decision",
+        "--titre", titre, "--resume", "Un nonce frais par appel", "--evidence", "commit:abc1234",
+        "--raison", "limiter l'injection",
+    )
+    assert (code, err) == (0, "")
+    return re.search(r"History ajoutée : (\S+) ", out).group(1)
+
+
+# --- init -------------------------------------------------------------------------------------
+
+
+def test_init_cree_les_quatre_dossiers_et_est_idempotent(capsys):
+    for _ in range(2):
+        code, out, err = lancer_cli(capsys, "init")
+        assert (code, err) == (0, "")
+        assert out == "Mémoire initialisée : state/, history/, records/_global/, flags/.\n"
+    racine = chemins.memoire()
+    for relatif in ("state", "history", "records/_global", "flags"):
+        assert (racine / relatif).is_dir()
+
+
+def test_lancer_delegue_la_sous_commande_memoire(capsys):
+    assert lancer.main(["memoire", "init"]) == 0
+    assert (chemins.memoire() / "flags").is_dir()
+    assert "Mémoire initialisée" in capsys.readouterr().out
+
+
+# --- state, history, context ------------------------------------------------------------------
+
+
+def test_context_deux_appels_nonce_different_et_contenu(capsys):
+    fiche("_global", "convention", "Convention de nommage", "Toujours nommer en français.")
+    ecrire_state(capsys)
+    id_history = ajouter_history(capsys)
+    code, premier, _ = lancer_cli(capsys, "context", LONG, "--max-tokens", "1500")
+    code2, second, _ = lancer_cli(capsys, "context", PROJET)
+    assert (code, code2) == (0, 0)
+    for texte in (premier, second):
+        assert "Écrire la mémoire" in texte
+        assert "Relire les fiches" in texte
+        assert "Toujours nommer en français." in texte
+        assert "Choix du nonce" in texte
+        assert "Signalements ouverts pour ce projet : 0." in texte
+    n1, n2 = set(NONCE.findall(premier)), set(NONCE.findall(second))
+    assert len(n1) == len(n2) == 1
+    assert n1 != n2
+    assert id_history in premier
+
+
+def test_context_json_est_un_json_sous_max_tokens(capsys):
+    ecrire_state(capsys)
+    code, out, _ = lancer_cli(capsys, "context", LONG, "--max-tokens", "400", "--json")
+    assert code == 0
+    donnees = json.loads(out)
+    assert donnees["tokens_estimes"] <= 400
+    assert donnees["inclus"] == [f"state/{PROJET}"]
+    assert donnees["omis"] == {}
+    assert donnees["flags_ouverts"] == 0
+    assert donnees["tronque"] is False
+
+
+def test_context_resume_les_omis_par_raison(capsys):
+    ecrire_state(capsys)
+    ajouter_history(capsys)
+    h = ajouter_history(capsys, "Autre choix")
+    lancer_cli(
+        capsys, "history", LONG, "--agent", "humain", "--type", "abandon", "--titre", "Annule",
+        "--resume", "retour arrière", "--evidence", "note:x", "--annule", h,
+    )
+    donnees = api.context_pack(LONG)
+    assert donnees["omis"] == {"annulation": 1, "annulee": 1}
+
+
+def test_context_compte_les_flags_ouverts_sans_leur_texte(capsys):
+    ecrire_state(capsys)
+    code, out, err = lancer_cli(
+        capsys, "flag", LONG, "--agent", "claude-code", "--kind", "manque",
+        "--detail", "Texte libre du signalement", "--evidence", "note:x",
+    )
+    assert (code, err) == (0, "") and out.startswith("Flag créé : ")
+    code, out, _ = lancer_cli(capsys, "context", LONG)
+    assert "Signalements ouverts pour ce projet : 1." in out
+    assert "Texte libre du signalement" not in out
+
+
+def test_context_sur_un_projet_vide_ne_rend_que_le_compte_des_flags(capsys):
+    code, out, _ = lancer_cli(capsys, "context", LONG)
+    assert code == 0
+    assert out == "Signalements ouverts pour ce projet : 0.\n"
+
+
+def test_context_de_global(capsys):
+    fiche("_global", "convention", "Convention", "Règle commune.")
+    donnees = api.context_pack("_global")
+    assert donnees["inclus"] == ["records/_global/convention"]
+
+
+@pytest.mark.parametrize("borne", [399, 4001, 0, -5])
+def test_max_tokens_hors_borne_erreur_typee_et_code_2(capsys, borne):
+    with pytest.raises(api.ArgumentInvalide, match="max_tokens : entier de 400 à 4000"):
+        api.context_pack(LONG, max_tokens=borne)
+    code, out, err = lancer_cli(capsys, "context", LONG, "--max-tokens", str(borne))
+    assert code == 2 and out == ""
+    assert err == "memoire : argument invalide : max_tokens : entier de 400 à 4000 attendu\n"
+    code, _, err = lancer_cli(capsys, "search", "x", "--max-tokens", str(borne))
+    assert code == 2 and "max_tokens" in err
+
+
+def test_max_tokens_bornes_incluses_acceptees():
+    assert api.context_pack(LONG, max_tokens=400)["tokens_estimes"] <= 400
+    assert api.search("x", projet=LONG, max_tokens=4000)["tokens_estimes"] <= 4000
+
+
+def test_max_tokens_non_entier_refuse():
+    with pytest.raises(api.ArgumentInvalide):
+        api.context_pack(LONG, max_tokens="1500")  # type: ignore[arg-type]
+
+
+# --- refus fail-closed ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("secret", SECRETS)
+@pytest.mark.parametrize("commande", ["state", "history", "flag"])
+def test_secret_refuse_avant_toute_ecriture(capsys, secret, commande):
+    base = {
+        "state": ["state", LONG, "--agent", "claude-code", "--tache", f"tâche {secret}",
+                  "--prochaine-action", "suite"],
+        "history": ["history", LONG, "--agent", "claude-code", "--type", "decision",
+                    "--titre", "t", "--resume", f"résumé {secret}", "--evidence", "note:x"],
+        "flag": ["flag", LONG, "--agent", "claude-code", "--kind", "manque",
+                 "--detail", f"détail {secret}", "--evidence", "note:x"],
+    }[commande]
+    code, out, err = lancer_cli(capsys, *base)
+    assert code == 1 and out == ""
+    assert err.startswith("memoire : ") and "secret probable" in err
+    assert secret not in err and "Traceback" not in err
+    assert fichiers_memoire() == []
+
+
+def test_secret_dans_une_preuve_refuse(capsys):
+    code, _, err = lancer_cli(
+        capsys, "flag", LONG, "--agent", "claude-code", "--kind", "manque", "--detail", "d",
+        "--evidence", "note:" + SECRETS[0],
+    )
+    assert code == 1 and SECRETS[0] not in err
+    assert fichiers_memoire() == []
+
+
+def test_history_sans_evidence_refusee_par_la_cli_et_par_l_api(capsys):
+    code, _, err = lancer_cli(
+        capsys, "history", LONG, "--agent", "claude-code", "--type", "decision", "--titre", "t",
+        "--resume", "r",
+    )
+    assert code == 2 and "--evidence" in err
+    assert fichiers_memoire() == []
+    with pytest.raises(api.MutationRefusee, match="evidence"):
+        api.history_append(LONG, type="decision", titre="t", resume="r", evidence=[])
+    assert fichiers_memoire() == []
+
+
+@pytest.mark.parametrize("preuve", ["sansdeuxpoints", ":ref", "note:"])
+def test_preuve_mal_formee_code_2(capsys, preuve):
+    code, _, err = lancer_cli(
+        capsys, "history", LONG, "--agent", "claude-code", "--type", "decision", "--titre", "t",
+        "--resume", "r", "--evidence", preuve,
+    )
+    assert code == 2 and "type:ref" in err
+    assert fichiers_memoire() == []
+
+
+def test_type_de_preuve_inconnu_refuse(capsys):
+    code, _, err = lancer_cli(
+        capsys, "flag", LONG, "--agent", "claude-code", "--kind", "manque", "--detail", "d",
+        "--evidence", "magie:x",
+    )
+    assert code == 1 and "evidence[0].type" in err
+    assert fichiers_memoire() == []
+
+
+def test_champs_hors_schema_refuses_par_l_api():
+    with pytest.raises(api.MutationRefusee, match="agent"):
+        api.state_update(LONG, tache="t", prochaine_action="a", agent="inconnu")
+    with pytest.raises(api.MutationRefusee, match="kind"):
+        api.flag(LONG, kind="autre-chose", detail="d", evidence=[{"type": "note", "ref": "x"}])
+    with pytest.raises(api.MutationRefusee, match="type"):
+        api.history_append(
+            LONG, type="roman", titre="t", resume="r", evidence=[{"type": "note", "ref": "x"}]
+        )
+    assert fichiers_memoire() == []
+
+
+MAUVAIS_PROJETS = ["..", "../x", "C:", "c:\\x", "a\\b", "proprio-test/..", "proprio-test/c:"]
+
+
+@pytest.mark.parametrize("projet", MAUVAIS_PROJETS)
+def test_projet_dangereux_erreur_propre_rien_d_ecrit(capsys, projet):
+    for commande in (
+        ["state", projet, "--agent", "claude-code", "--tache", "t", "--prochaine-action", "a"],
+        ["history", projet, "--agent", "claude-code", "--type", "decision", "--titre", "t",
+         "--resume", "r", "--evidence", "note:x"],
+        ["flag", projet, "--agent", "claude-code", "--kind", "manque", "--detail", "d",
+         "--evidence", "note:x"],
+        ["context", projet],
+        ["search", "x", "--projet", projet],
+    ):
+        code, out, err = lancer_cli(capsys, *commande)
+        assert code == 2 and out == ""
+        assert err.startswith("memoire : argument invalide : ") and err.count("\n") == 1
+        assert "Traceback" not in err
+    assert fichiers_memoire() == []
+
+
+@pytest.mark.parametrize("projet", MAUVAIS_PROJETS)
+def test_projet_dangereux_leve_argument_invalide_cote_api(projet):
+    with pytest.raises(api.ArgumentInvalide):
+        api.state_update(projet, tache="t", prochaine_action="a")
+    with pytest.raises(api.ArgumentInvalide):
+        api.context_pack(projet)
+    assert fichiers_memoire() == []
+
+
+@pytest.mark.parametrize("cible", ["../x/y", "C:/y", "_global/..", "_global\\x", "_global/a/b"])
+def test_cible_dangereuse_refusee_rien_d_ecrit(capsys, cible):
+    code, out, err = lancer_cli(
+        capsys, "flag", LONG, "--agent", "claude-code", "--kind", "perime", "--detail", "d",
+        "--evidence", "note:x", "--cible", cible,
+    )
+    assert code == 1 and out == "" and "Traceback" not in err
+    with pytest.raises(api.MutationRefusee):
+        api.flag(
+            LONG, kind="perime", detail="d", evidence=[{"type": "note", "ref": "x"}], cible=cible
+        )
+    assert fichiers_memoire() == []
+
+
+def test_cible_inexistante_ou_d_un_autre_scope_refusee(capsys):
+    fiche("_global", "regle", "Règle", "texte")
+    fiche("proprio-test--autre", "voisine", "Voisine", "texte")
+    for cible in ("_global/absente", "proprio-test--autre/voisine"):
+        code, _, err = lancer_cli(
+            capsys, "flag", LONG, "--agent", "claude-code", "--kind", "perime", "--detail", "d",
+            "--evidence", "note:x", "--cible", cible,
+        )
+        assert code == 1 and err.startswith("memoire : flag : cible")
+    assert not (chemins.memoire() / "flags").exists()
+    code, out, _ = lancer_cli(
+        capsys, "flag", LONG, "--agent", "claude-code", "--kind", "perime", "--detail", "d",
+        "--evidence", "note:x", "--cible", "_global/regle",
+    )
+    assert code == 0 and out.startswith("Flag créé : ")
+
+
+def test_annule_vers_un_id_inexistant_refuse(capsys):
+    code, _, err = lancer_cli(
+        capsys, "history", LONG, "--agent", "claude-code", "--type", "abandon", "--titre", "t",
+        "--resume", "r", "--evidence", "note:x", "--annule", "20260101T000000Z-aaaaaaaa",
+    )
+    assert code == 1 and "annule vise un id inexistant" in err
+
+
+# --- API : projet, agent, champs serveur ------------------------------------------------------
+
+
+def test_projet_nu_prend_le_proprietaire_configure_et_champs_serveur_poses():
+    resultat = api.state_update("demo", tache="t", prochaine_action="a")
+    assert resultat == {"projet": PROJET, "ecrit": "state"}
+    state, omis = stockage.lire_state(PROJET)
+    assert omis == 0
+    assert state["agent"] == api.AGENT_DEFAUT == "autre"
+    assert state["schema"] == 1 and state["pc"] == "pc-test"
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", state["maj"])
+    assert set(state) == {"schema", "projet", "maj", "pc", "agent", "tache", "prochaine_action"}
+
+
+def test_projet_nu_sans_proprietaire_configure_refuse(monkeypatch):
+    monkeypatch.delenv(chemins.VARIABLE_PROPRIETAIRE)
+    with pytest.raises(api.ArgumentInvalide, match="propriétaire"):
+        api.state_update("demo", tache="t", prochaine_action="a")
+    assert api.state_update("org/demo", tache="t", prochaine_action="a")["projet"] == "org--demo"
+
+
+def test_history_et_flag_rendent_un_id_et_champs_serveur():
+    preuve = [{"type": "note", "ref": "x"}]
+    h = api.history_append(LONG, type="jalon", titre="t", resume="r", evidence=preuve)
+    f = api.flag(LONG, kind="piege", detail="d", evidence=preuve, agent="codex")
+    assert re.fullmatch(r"\d{8}T\d{6}Z-[0-9a-f]{8}", h["id"])
+    assert h["projet"] == f["projet"] == PROJET
+    entree = stockage.lire_history(PROJET).valeurs[0]
+    assert entree["id"] == h["id"] and entree["agent"] == "autre" and entree["pc"] == "pc-test"
+    flag = stockage.lister_flags(PROJET).valeurs[0]
+    assert flag["id"] == f["id"] and flag["agent"] == "codex" and flag["statut"] == "ouvert"
+
+
+def test_id_en_collision_reessaye(monkeypatch):
+    ids_donnes = iter(["20260101T000000Z-aaaaaaaa"] * 2 + ["20260101T000000Z-bbbbbbbb"])
+    monkeypatch.setattr(api, "_identifiant", lambda: next(ids_donnes))
+    preuve = [{"type": "note", "ref": "x"}]
+    api.history_append(LONG, type="jalon", titre="un", resume="r", evidence=preuve)
+    second = api.history_append(LONG, type="jalon", titre="deux", resume="r", evidence=preuve)
+    assert second["id"] == "20260101T000000Z-bbbbbbbb"
+    assert len(stockage.lire_history(PROJET).valeurs) == 2
+
+
+def test_verrou_tenu_donne_indisponible(monkeypatch):
+    def occupe(delai=0):
+        raise stockage.ErreurVerrou("verrou de la mémoire occupé")
+
+    monkeypatch.setattr(stockage, "verrou", occupe)
+    with pytest.raises(api.Indisponible, match="verrou"):
+        api.state_update(LONG, tache="t", prochaine_action="a")
+    with pytest.raises(api.Indisponible):
+        api.context_pack(LONG)
+
+
+def test_verrou_tenu_code_1_en_cli(monkeypatch, capsys):
+    def occupe(delai=0):
+        raise stockage.ErreurVerrou("verrou de la mémoire occupé")
+
+    monkeypatch.setattr(stockage, "verrou", occupe)
+    code, _, err = lancer_cli(capsys, "context", LONG)
+    assert code == 1 and err == "memoire : verrou de la mémoire occupé\n"
+
+
+# --- search -----------------------------------------------------------------------------------
+
+
+def test_search_trouve_les_fiches_accentuees_sous_max_tokens(capsys):
+    fiche("_global", "journal", "Journal de bord", "La mémoire partagée des agents.")
+    fiche(PROJET, "plan", "Plan du projet", "Notes sur la mémoire locale.")
+    fiche(PROJET, "autre", "Sans rapport", "Rien à voir avec le sujet.")
+    code, out, err = lancer_cli(capsys, "search", "memoire", "--projet", LONG,
+                                "--max-tokens", "800")
+    assert code == 0
+    assert "La mémoire partagée des agents." in out and "Notes sur la mémoire locale." in out
+    assert "Rien à voir" not in out
+    assert len(NONCE.findall(out)) >= 2 and len(set(NONCE.findall(out))) == 1
+    assert re.match(r"\[\d+ tokens estimés\]", err)
+    donnees = api.search("mémoire", projet=LONG, max_tokens=800)
+    assert donnees["tokens_estimes"] <= 800
+    assert sorted(r["doc_id"] for r in donnees["resultats"]) == [
+        "records/_global/journal", f"records/{PROJET}/plan",
+    ]
+
+
+def test_search_nonce_frais_a_chaque_appel(capsys):
+    fiche("_global", "journal", "Journal", "mémoire")
+    _, premier, _ = lancer_cli(capsys, "search", "memoire")
+    _, second, _ = lancer_cli(capsys, "search", "memoire")
+    assert NONCE.findall(premier) and NONCE.findall(second)
+    assert set(NONCE.findall(premier)).isdisjoint(NONCE.findall(second))
+
+
+def test_search_json_portee_et_couche(capsys):
+    fiche("_global", "global", "Global", "mémoire commune")
+    fiche(PROJET, "local", "Local", "mémoire du projet")
+    fiche("proprio-test--autre", "voisin", "Voisin", "mémoire voisine")
+    ecrire_state(capsys)
+
+    def doc_ids(*options):
+        code, out, _ = lancer_cli(capsys, "search", "memoire", "--json", *options)
+        assert code == 0
+        return sorted(r["doc_id"] for r in json.loads(out)["resultats"])
+
+    assert doc_ids() == ["records/_global/global"]  # sans projet : _global seul
+    assert doc_ids("--projet", LONG) == [
+        "records/_global/global", f"records/{PROJET}/local", f"state/{PROJET}",
+    ]
+    assert "records/proprio-test--autre/voisin" in doc_ids("--toutes-cles")
+    assert doc_ids("--projet", LONG, "--couche", "records") == [
+        "records/_global/global", f"records/{PROJET}/local",
+    ]
+    assert doc_ids("--projet", LONG, "--couche", "state") == [f"state/{PROJET}"]
+
+
+def test_search_couche_inconnue_refusee_par_l_api_et_la_cli(capsys):
+    with pytest.raises(api.ArgumentInvalide, match="couche"):
+        api.search("x", couche="flags")
+    code, _, err = lancer_cli(capsys, "search", "x", "--couche", "flags")
+    assert code == 2 and "invalid choice" in err
+
+
+def test_search_requete_non_chaine_refusee():
+    with pytest.raises(api.ArgumentInvalide, match="requete"):
+        api.search(12)  # type: ignore[arg-type]
+
+
+def test_search_ne_rend_jamais_une_fiche_avec_secret(capsys):
+    fiche("_global", "piege", "Piège", "mémoire " + SECRETS[0])
+    code, out, err = lancer_cli(capsys, "search", "memoire", "--json")
+    assert code == 0 and SECRETS[0] not in out
+    assert json.loads(out)["omis"] == {"secret": 1}
+
+
+# --- sync -------------------------------------------------------------------------------------
+
+
+def test_sync_reel_sur_depot_nu_premier_push(capsys, nu, gh):
+    code, out, err = lancer_cli(capsys, "sync", "--pull-seul")  # clone d'abord (dépôt vide)
+    assert (code, err) == (0, "")
+    assert out == (
+        "Synchronisation de la mémoire : clone mémoire créé, dépôt mémoire encore vide.\n"
+    )
+    ecrire_state(capsys)
+    code, out, err = lancer_cli(capsys, "sync")
+    assert (code, err) == (0, "")
+    assert out == (
+        "Synchronisation de la mémoire : dépôt mémoire encore vide, "
+        "modifications commitées, poussé (1 essai).\n"
+    )
+    contenu = sync_git.git_ok(["ls-tree", "-r", "--name-only", "main"], nu)
+    assert f"state/{PROJET}.json" in contenu.split()
+
+
+@pytest.mark.parametrize("pull_seul", [False, True])
+def test_sync_transmet_pull_seul(monkeypatch, capsys, pull_seul):
+    appels = []
+
+    def faux(*, pull_seul=False):
+        appels.append(pull_seul)
+        return sync_git.Resultat(message="ok")
+
+    monkeypatch.setattr(sync_git, "synchroniser", faux)
+    arguments = ["sync", "--pull-seul"] if pull_seul else ["sync"]
+    assert lancer_cli(capsys, *arguments) == (0, "ok\n", "")
+    assert appels == [pull_seul]
+
+
+@pytest.mark.parametrize(
+    "erreur",
+    [
+        sync_git.ConflitSync("conflit entre les modifications locales et le dépôt mémoire"),
+        sync_git.DepotNonPrive("le dépôt mémoire x/y n'est pas confirmé privé"),
+        sync_git.ErreurGit("git fetch a échoué : dépôt mémoire injoignable"),
+        sync_git.PushRefuse("push refusé 3 fois"),
+        chemins.ConfigurationGithubAbsente("'depot_memoire' absent ou invalide"),
+    ],
+)
+def test_sync_erreur_donne_code_1_et_message_sans_trace(monkeypatch, capsys, erreur):
+    def echoue(*, pull_seul=False):
+        raise erreur
+
+    monkeypatch.setattr(sync_git, "synchroniser", echoue)
+    code, out, err = lancer_cli(capsys, "sync")
+    assert code == 1 and out == ""
+    assert err == f"memoire sync : {erreur}\n"
+
+
+def test_sync_conflit_reel_message_clair(tmp_path, capsys, nu, gh):
+    assert lancer_cli(capsys, "sync", "--pull-seul")[0] == 0
+    ecrire_state(capsys)
+    assert lancer_cli(capsys, "sync")[0] == 0
+    autre = tmp_path / "autre"
+    sync_git.git_ok(["clone", "--quiet", str(nu), str(autre)])
+    cle = f"state/{PROJET}.json"
+    (autre / cle).write_text('{"autre": 1}\n', encoding="utf-8")
+    sync_git.git_ok(["add", "--", cle], autre)
+    sync_git.git_ok(["commit", "--quiet", "-m", "autre pc"], autre)
+    sync_git.git_ok(["push", "--quiet", "origin", "HEAD:main"], autre)
+    lancer_cli(
+        capsys, "state", LONG, "--agent", "claude-code", "--tache", "locale",
+        "--prochaine-action", "x",
+    )
+    code, out, err = lancer_cli(capsys, "sync")
+    assert code == 1 and out == ""
+    assert err.startswith("memoire sync : conflit") and err.count("\n") == 1
+    assert "Traceback" not in err and "CONFLICT" not in err
+
+
+# --- aide et arguments ------------------------------------------------------------------------
+
+
+def test_agent_obligatoire_cote_cli(capsys):
+    code, _, err = lancer_cli(
+        capsys, "state", LONG, "--tache", "t", "--prochaine-action", "a"
+    )
+    assert code == 2 and "--agent" in err
+    assert fichiers_memoire() == []
+
+
+def test_sous_commande_absente_ou_inconnue(capsys):
+    assert lancer_cli(capsys)[0] == 2
+    assert lancer_cli(capsys, "inconnue")[0] == 2
+
+
+def test_aide_retourne_zero(capsys):
+    code, out, _ = lancer_cli(capsys, "--help")
+    assert code == 0 and "context" in out and "sync" in out

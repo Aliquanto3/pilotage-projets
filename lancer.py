@@ -1,4 +1,4 @@
-"""Point d'entrée : `lancer.py scan | sync | appli | installer-reglages | rapport [arguments]`.
+"""Point d'entrée : `lancer.py scan|sync|appli|installer-reglages|rapport|memoire [arguments]`.
 
 Chaque sous-commande délègue à `main(argv) -> int` du `cli.py` de sa couche, importé
 dans la fonction (import tardif) : une sous-commande ne charge que sa couche.
@@ -45,12 +45,19 @@ def _rapport(argv: list[str]) -> int:
     return main(argv)
 
 
+def _memoire(argv: list[str]) -> int:
+    from pilotage.memoire.cli import main
+
+    return main(argv)
+
+
 SOUS_COMMANDES: dict[str, Callable[[list[str]], int]] = {
     "scan": _scan,
     "sync": _sync,
     "appli": _appli,
     "installer-reglages": _installer_reglages,
     "rapport": _rapport,
+    "memoire": _memoire,
 }
 
 
