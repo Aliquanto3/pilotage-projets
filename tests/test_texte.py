@@ -270,6 +270,14 @@ def test_secret_probable_faux(sain):
     assert not texte.est_secret_probable(sain)
 
 
+@pytest.mark.parametrize("cle", ["primary_key=id", "sort_key=name", "api_key=abc"])
+def test_secret_probable_cle_alignee_sur_est_suspect(cle):
+    # D-P1-1 : les clés `…KEY=valeur` d'`est_suspect` sont refusées sans frontière de mot
+    # (fail-closed, faux positif `primary_key=id` assumé).
+    assert texte.est_suspect(cle)
+    assert texte.est_secret_probable(cle)
+
+
 def test_secret_probable_attend_une_chaine():
     with pytest.raises(ErreurTexte):
         texte.est_secret_probable(None)
