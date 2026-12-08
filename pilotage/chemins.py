@@ -20,10 +20,14 @@
   `donnees`), `utilisateur` (nom affiché, facultatif). Sous `PILOTAGE_RACINE_LOCALE` :
   variables `PILOTAGE_PROPRIETAIRE_GITHUB`, `PILOTAGE_DEPOT_DONNEES`, `PILOTAGE_UTILISATEUR`.
   Jamais de valeur par défaut pour les deux premières : `ConfigurationGithubAbsente` sinon.
+- Mémoire (Palier 1) : clé de chemin `memoire` (clone du dépôt mémoire, défaut
+  `<racine_locale>/memoire`), clé texte `depot_memoire` (`login/nom`, variable de test
+  `PILOTAGE_DEPOT_MEMOIRE`). Index SQLite et verrou restent à la racine locale, hors du clone.
 """
 
 import json
 import os
+import platform
 import re
 from pathlib import Path
 
@@ -36,16 +40,17 @@ VARIABLE_PYTHONW = "PILOTAGE_PYTHONW"
 VARIABLE_PROPRIETAIRE = "PILOTAGE_PROPRIETAIRE_GITHUB"
 VARIABLE_DEPOT_DONNEES = "PILOTAGE_DEPOT_DONNEES"
 VARIABLE_UTILISATEUR = "PILOTAGE_UTILISATEUR"
+VARIABLE_DEPOT_MEMOIRE = "PILOTAGE_DEPOT_MEMOIRE"
 NOM_CONFIG = "config.json"
 # Clés texte (non chemins) de `config.json`, validées par leur accesseur.
-CLES_TEXTE = ("proprietaire_github", "depot_donnees", "utilisateur")
+CLES_TEXTE = ("proprietaire_github", "depot_donnees", "utilisateur", "depot_memoire")
 # Login GitHub : alphanumérique et tirets, 39 caractères au plus, pas de tiret en tête ni en fin.
 _LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 _NOM_DEPOT = re.compile(r"[A-Za-z0-9._-]{1,100}")
 BORNE_UTILISATEUR = noyau_texte.BORNE_NOM_AFFICHE  # points de code
 CLES_CONFIG = frozenset(
     {"racine_locale", "racine_installation", "racine_github", "attente", "donnees",
-     "table_dossiers", "python", "pythonw"}
+     "table_dossiers", "python", "pythonw", "memoire"}
 )
 NOM_DESACTIVE = "desactive"
 # Windows : un enfant console lancé par un processus sans console (`pythonw`, hooks détachés)
@@ -257,6 +262,17 @@ def depot_donnees() -> str:
     return valeur
 
 
+def depot_memoire() -> str:
+    """Dépôt `login/nom` de la mémoire (`depot_memoire`) ; `ConfigurationGithubAbsente` s'il est
+    absent, vide ou mal formé."""
+    valeur = _valeur_texte("depot_memoire", VARIABLE_DEPOT_MEMOIRE)
+    if not est_depot_github(valeur):
+        raise ConfigurationGithubAbsente(
+            "'depot_memoire' absent ou invalide dans config.json : relancez l'installation"
+        )
+    return valeur
+
+
 def utilisateur() -> str:
     """Nom affiché de la personne (`utilisateur`) ; absent ou invalide : `""`, sans exception."""
     try:
@@ -299,6 +315,21 @@ def donnees() -> Path:
 def table_dossiers() -> Path:
     """Fichier `table-dossiers.json` écrit par le scan."""
     return _sous_racine("table_dossiers", "table-dossiers.json")
+
+
+def memoire() -> Path:
+    """Clone local du dépôt mémoire (`<racine_locale>/memoire` par défaut, clé `memoire`)."""
+    return _sous_racine("memoire", "memoire")
+
+
+def index_memoire() -> Path:
+    """Index SQLite de la mémoire, à la racine locale : toujours hors du clone `memoire()`."""
+    return racine_locale() / "memoire-index.sqlite"
+
+
+def verrou_memoire() -> Path:
+    """Fichier de verrou des écritures de la mémoire, à la racine locale (hors du clone)."""
+    return racine_locale() / "memoire.lock"
 
 
 def joindre_sous(racine: Path | str, *segments: str) -> Path:
@@ -411,6 +442,23 @@ def journal_enfants(mois: str) -> Path:
     Nom en `[a-z]+-AAAA-MM.log` : la rotation de `sync.archivage` le couvre.
     """
     return attente() / "journal" / f"enfants-{mois}.log"
+
+
+_MOIS = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2])")
+
+
+def journal_mcp(mois: str) -> Path:
+    """Journal du serveur MCP `attente/journal/mcp-AAAA-MM.log` ; `mois` invalide : ValueError."""
+    if not isinstance(mois, str) or _MOIS.fullmatch(mois) is None:
+        raise ValueError("mois AAAA-MM attendu")
+    return attente() / "journal" / f"mcp-{mois}.log"
+
+
+def nom_pc() -> str:
+    """Nom de ce PC : `COMPUTERNAME`, sinon `platform.node()` (court), normalisé par
+    `ids.normaliser_pc`."""
+    nom = os.environ.get("COMPUTERNAME") or platform.node().split(".")[0]
+    return ids.normaliser_pc(nom)
 
 
 def racine_web() -> Path:

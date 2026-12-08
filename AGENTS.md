@@ -15,13 +15,17 @@ séparé, désigné par `depot_donnees` (`config.json`). Source unique des consi
 - `pilotage/rapport/` : rapport de la semaine ; `semaine.py` et `page.py` (HTML) purs, `lecture.py`
   seul à lire des fichiers et à lancer `git` (lecture de `donnees/`), `cli.py` écrit la page sous
   `chemins.rapports()` (racine locale, jamais copiée par `sync`).
+- `pilotage/memoire/` : mémoire (clone Git, index SQLite) ; stdlib (`sqlite3`, `subprocess`) et
+  PyYAML.
+- `pilotage/mcp/` : serveur MCP ; stdlib seule, sans PyYAML ni réseau (`socket`, `http`, `urllib`).
 - `pilotage/web/` : HTML, JS, CSS statiques, charte locale (`charte.css`, `polices.css`), aucun CDN.
 - `lancer.py` : sous-commandes, importe toutes les couches sauf hooks.
 
 Graphe des imports (vérifié par `tests/test_imports.py`) : tout importe `noyau` ; tout sauf `noyau`
 importe `chemins` ; `sync → scan`, `sync → rapport`, `serveur → sync`, `serveur → rapport`,
 `rapport → scan` ; rien d'autre entre couches (`rapport` n'est importé que par `sync`, `serveur`
-et `lancer.py`).
+et `lancer.py`) ; `memoire → noyau, chemins` ; `mcp → memoire` (jamais `hooks`, `sync`, `serveur`,
+`scan`, `rapport`) ; `lancer.py` importe `memoire` et `mcp`.
 
 ## Commandes
 - Installation des dépendances : `uv sync --all-groups`
