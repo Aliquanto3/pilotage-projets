@@ -126,3 +126,67 @@ def cle_dossier(relatif: str) -> str:
     l'appliquent au chemin relatif de leur `cwd`. Aucune validation ici (rôle du validateur).
     """
     return relatif.replace("\\", "/").rstrip("/").casefold()
+
+
+# Mémoire (Palier 1) : clé de projet `<proprietaire>--<projet>` et slug de fiche.
+CLE_GLOBALE = "_global"
+BORNE_CLE_PROJET = 100
+_PROPRIETAIRE = re.compile(r"[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}")  # login GitHub
+_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,79}")
+
+
+def _valider_proprietaire(texte: str) -> str:
+    if not _PROPRIETAIRE.fullmatch(texte):
+        raise _refus("propriétaire", texte, "login GitHub [a-z0-9-]{1,39}, sans - au bord ni --")
+    return texte
+
+
+def valider_cle_projet(valeur: object) -> str:
+    """`_global` ou `<proprietaire>--<projet>`, en minuscules, 100 caractères au plus.
+
+    Découpe au premier `--` : le propriétaire est un login GitHub (`[a-z0-9]` puis `[a-z0-9-]`,
+    sans `-` final ni `--`, 39 au plus), le projet passe `valider_projet` (ni `..`, ni nom
+    réservé Windows). Aucune normalisation : voir `normaliser_cle_projet`.
+    """
+    texte = _texte(valeur, "clé de projet")
+    if texte == CLE_GLOBALE:
+        return texte
+    if len(texte) > BORNE_CLE_PROJET or "--" not in texte:
+        raise _refus("clé de projet", texte, "_global ou <proprietaire>--<projet>, 100 au plus")
+    proprietaire, projet = texte.split("--", 1)
+    _valider_proprietaire(proprietaire)
+    valider_projet(projet)
+    if _graphie_windows_ambigue(texte):
+        raise _refus("clé de projet", texte, "hors nom réservé Windows")
+    return texte
+
+
+def normaliser_cle_projet(projet: str, proprietaire_defaut: str | None = None) -> str:
+    """Clé de projet à partir de `_global`, `<org>/<nom>`, `<org>--<nom>` ou `<nom>` seul.
+
+    Met en minuscules ; `<org>/<nom>` devient `<org>--<nom>` ; un nom seul prend
+    `proprietaire_defaut` (fourni par l'appelant, `chemins.proprietaire_github()`), sans lequel
+    il est refusé. Le résultat passe `valider_cle_projet`, sinon `ErreurId`.
+    """
+    texte = _texte(projet, "projet").lower()
+    if texte == CLE_GLOBALE:
+        return texte
+    if "/" in texte:
+        proprietaire, nom = texte.split("/", 1)
+        return valider_cle_projet(f"{_valider_proprietaire(proprietaire)}--{nom}")
+    if "--" in texte:
+        return valider_cle_projet(texte)
+    if proprietaire_defaut is None:
+        raise ErreurId("projet sans propriétaire : <proprietaire>/<projet> attendu, "
+                       "propriétaire par défaut absent")
+    proprietaire = _texte(proprietaire_defaut, "propriétaire").lower()
+    return valider_cle_projet(f"{_valider_proprietaire(proprietaire)}--{texte}")
+
+
+def valider_slug(valeur: object) -> str:
+    """Nom de fiche (`records/<scope>/<slug>.md`) : `[a-z0-9][a-z0-9-]{0,79}`, sans `--`,
+    hors nom réservé Windows."""
+    texte = _texte(valeur, "slug")
+    if not _SLUG.fullmatch(texte) or "--" in texte or _graphie_windows_ambigue(texte):
+        raise _refus("slug", texte, "[a-z0-9][a-z0-9-]{0,79}, sans --, hors nom réservé Windows")
+    return texte

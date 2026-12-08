@@ -153,3 +153,45 @@ def valider_message(texte: object) -> str:
     if taille > BORNE_MESSAGE_OCTETS:
         raise ErreurTexte(f"message : {taille} octets, {BORNE_MESSAGE_OCTETS} au plus")
     return texte
+
+
+# Formes de jeton (D-P1-1) : seul filtre de secrets de la mémoire. Plus étroit qu'`est_suspect`
+# (qui refuse `risk-based` ou « the bearer ») : un préfixe seul ne suffit pas, il faut la forme
+# complète d'un jeton. Le début de jeton ne doit pas suivre une lettre ou un chiffre (`task-list`).
+_JETONS = re.compile(
+    "|".join((
+        r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}",  # OpenAI, Anthropic (`sk-ant-…`)
+        r"(?<![A-Za-z0-9])sk_(?:live|test)_[A-Za-z0-9]{16,}",  # Stripe
+        r"(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{30,}",  # GitHub
+        r"(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{30,}",
+        r"(?i:\bbearer)\s+\S{16,}",
+        r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}",  # JWT
+        r"(?<![A-Za-z0-9])AIza[A-Za-z0-9_-]{30,}",  # Google
+        r"(?<![A-Za-z0-9])npm_[A-Za-z0-9]{30,}",
+        r"(?<![A-Za-z0-9])pypi-[A-Za-z0-9_-]{30,}",
+        r"(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}",  # AWS
+        r"(?<![A-Za-z0-9])xox[abprs]-[A-Za-z0-9-]{10,}",  # Slack
+        r"(?<![A-Za-z0-9])glpat-[A-Za-z0-9_-]{20,}",  # GitLab
+        r"(?<![A-Za-z0-9])hf_[A-Za-z0-9]{30,}",  # Hugging Face
+        r"-----BEGIN[A-Z ]*PRIVATE KEY",
+        r"://[^\s/:@]+:[^\s/@]+@",  # `://user:pass@`
+        # Clés `NOM_CLE=valeur` d'`est_suspect` (`API_KEY=…`, `TOKEN=…`), valeur non vide.
+        r"(?i:(?:key|token|secret|password)=[^\s'\"`,;)]+)",
+    ))
+)
+
+
+def est_secret_probable(texte: str) -> bool:
+    """Vrai si le texte contient une forme de jeton (D-P1-1) ; seul filtre de la mémoire.
+
+    Cherche dans le texte brut et dans sa forme de recherche (entités HTML, échappements
+    Markdown, pleine chasse, caractères invisibles et blancs autour de `=` neutralisés,
+    comme `est_suspect`). Faux positifs connus évités : `feat/task-list`, `risk-based`,
+    « the bearer of news ». Un texte qui n'est pas une chaîne lève `ErreurTexte`.
+    """
+    if not isinstance(texte, str):
+        raise ErreurTexte(f"une chaîne est attendue, pas {type(texte).__name__}")
+    return (
+        _JETONS.search(texte) is not None
+        or _JETONS.search(_forme_de_recherche(texte)) is not None
+    )
