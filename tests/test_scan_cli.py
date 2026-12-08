@@ -330,4 +330,3 @@ def test_sessions_vivantes_suit_le_champ_vivante_de_lire_etats(github, monkeypat
     assert scanner(github) == 0
     instantane = json.loads((chemins.instantanes() / "pc-test.json").read_text("utf-8"))
     assert instantane["projets"]["demo"]["sessions_vivantes"] == [hors_claude]
-
