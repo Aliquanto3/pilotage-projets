@@ -585,6 +585,15 @@ def test_masquage_des_valeurs_recues():
     assert texte_ == "décision : <valeur reçue>--<valeur reçue> et <valeur reçue>"
 
 
+def test_masquage_epargne_les_morceaux_de_mot():
+    """Une valeur reçue qui n'est qu'un morceau d'un mot du message ne l'abîme pas."""
+    valeurs = {"memoire", "attendu", "flag"}
+    message = "memoire_flag : detail : chaîne non vide attendue"
+    assert outils._masquer(message, valeurs) == message
+    assert outils._masquer("flag : cible inexistante : Flag", valeurs) == (
+        "<valeur reçue> : cible inexistante : <valeur reçue>")
+
+
 def test_notification_invalide_recoit_une_erreur_a_id_null(session):
     """JSON-RPC 2.0 : un message sans `id` mais invalide n'est pas une notification."""
     for message in ({"jsonrpc": "2.0", "method": "x", "params": []},

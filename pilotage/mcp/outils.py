@@ -270,11 +270,15 @@ def _valeurs_recues(schema: dict, valeur: object) -> set[str]:
 
 
 def _masquer(message: str, valeurs: set[str]) -> str:
-    """Remplace chaque valeur reçue (casse ignorée, la plus longue d'abord) par `VALEUR_MASQUEE`."""
+    """Remplace chaque valeur reçue (casse ignorée, la plus longue d'abord) par `VALEUR_MASQUEE`.
+
+    Seule une occurrence non collée à une lettre, un chiffre ou `_` est masquée : une valeur
+    qui n'est qu'un morceau d'un mot du message (`memoire` dans `memoire_flag`, `attendu` dans
+    `attendue`) ne l'abîme pas ; la mémoire cite une valeur reçue entre séparateurs."""
     if not valeurs:
         return message
     motif = "|".join(re.escape(v) for v in sorted(valeurs, key=len, reverse=True))
-    return re.sub(motif, VALEUR_MASQUEE, message, flags=re.IGNORECASE)
+    return re.sub(rf"(?<!\w)(?:{motif})(?!\w)", VALEUR_MASQUEE, message, flags=re.IGNORECASE)
 
 
 def _refus(message: str, valeurs: set[str] = frozenset()) -> dict:
