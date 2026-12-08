@@ -388,9 +388,9 @@ def lister_flags(projet: str | None = None) -> Lecture:
     valeurs: list[dict] = []
     omis = 0
     for fichier in sorted(dossier.glob("*.json")):
-        if fichier.is_symlink() or not fichier.is_file():
-            continue
-        donnees = _lire_fichier(fichier)
+        if not fichier.is_symlink() and not fichier.is_file():
+            continue  # dossier nommé *.json : pas une entrée
+        donnees = _lire_fichier(fichier)  # lien : None, donc omis et compté
         objet = None if donnees is None else _relire(donnees, "memoire_flag")
         if objet is None or f"{objet['id']}.json" != fichier.name:
             omis += 1

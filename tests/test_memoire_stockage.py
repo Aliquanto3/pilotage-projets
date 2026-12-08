@@ -251,6 +251,18 @@ def test_record_lien_ignore(tmp_path):
     assert stockage.record_existe("_global/lien") is False
 
 
+def test_flag_lien_omis_et_compte(tmp_path):
+    stockage.creer_flag(_flag(1))
+    cible = tmp_path / "ailleurs.json"
+    cible.write_text(json.dumps(_flag(2)), encoding="utf-8")
+    try:
+        (chemins.memoire() / "flags" / f"{_id(2)}.json").symlink_to(cible)
+    except OSError:
+        pytest.skip("liens symboliques non permis sur ce poste")
+    lecture = stockage.lister_flags()
+    assert ([f["id"] for f in lecture.valeurs], lecture.omis) == ([_id(1)], 1)
+
+
 # --- flags ----------------------------------------------------------------------------------
 
 
