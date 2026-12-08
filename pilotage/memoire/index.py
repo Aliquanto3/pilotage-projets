@@ -1,0 +1,571 @@
+"""Index local SQLite FTS5 de la mémoire et recherche (P1.4).
+
+Fichier `chemins.index_memoire()` (racine locale, jamais dans `memoire/`), jetable : il se
+reconstruit seul. Une ligne de `documents` par entrée (fiche, state, ligne d'history, flag) et une
+ligne de `documents_fts` de même `rowid` ; les fichiers refusés (secret, invalide, lien) gardent
+une ligne `status = 'omis:<raison>'` sans entrée FTS, ce qui permet de les compter.
+
+API publique :
+- `reindexer(inclure_flags=False) -> dict` : réindexation incrémentale (un fichier n'est relu que
+  si `(mtime_ns, taille)` a changé), compteurs `ajoutes`, `modifies`, `supprimes`, `inchanges`,
+  `illisibles` (lecture impossible : réessayée à l'appel suivant), `doublons` (doc_id déjà pris) ;
+- `chercher(requete, *, projet, toutes_cles=False, couche=None, inclure_flags=False,
+  max_tokens=1200) -> dict` : réindexe puis cherche, rend `{"texte", "tokens_estimes",
+  "resultats": [{"doc_id", "couche", "scope", "score"}], "omis": {raison: n}}`.
+
+`chercher` :
+- portée : `projet` et `_global`, ou tous les scopes si `toutes_cles` ; `projet=None` sans
+  `toutes_cles` : `_global` seul ; `couche` ∈ `state`, `history`, `records`, `flags` ;
+- requête : mots (`\\w+`) en nombre de 16 au plus, chacun entre guillemets, reliés par `OR` ;
+  aucune syntaxe FTS5 brute ; résultats triés par `bm25` ; seules les entrées `active` sont
+  rendues (pas de fiche `stale`/`deprecated`, d'history annulée ou d'annulation) ;
+- `max_tokens` : entier de 400 à 4000 (sinon `ValueError`, comme `empaqueter_contexte`) ; le texte
+  entier (préambule, délimiteurs) tient dans `estimer_tokens(texte) <= max_tokens`, un bloc qui ne
+  tient pas est sauté ; `texte` est `""` s'il n'y a aucun bloc ;
+- chaque bloc (`trust` : `agent_state`, `curated`, `agent_history`) est cadré par
+  `cadrage.cadrer_memoire` sous un nonce frais (`os.urandom(16).hex()`) tiré à chaque appel ;
+- les flags (avec `inclure_flags`) figurent dans `resultats` mais jamais dans `texte` : le cadrage
+  n'a pas d'identifiant pour eux et leur texte libre n'entre pas dans un contexte ;
+- `omis` : compte par raison (`secret`, `invalide`, `lien` : fichiers refusés de la portée,
+  indépendamment de la requête ; `stale`, `deprecated`, `annulee`, `annulation` : correspondances
+  de la requête non rendues ; `budget`, `doublon`) ; les raisons à zéro sont absentes. Un contenu
+  indexé est re-filtré par `est_secret_probable` à la lecture : suspect, il est omis (`secret`).
+  L'expiration `ttl_days` n'est pas appliquée par `chercher` (seulement par `context_pack`).
+
+Base corrompue (`sqlite3.DatabaseError` pure) ou `user_version` différent de 1 : suppression et
+reconstruction ; suppression impossible (fichier ouvert sous Windows) : base `:memory:` pour
+l'appel. Le verrou `stockage.verrou()` n'est pas pris : WAL et `busy_timeout` suffisent à l'index
+et les fichiers sont lus tels quels (écritures atomiques).
+"""
+
+import json
+import os
+import re
+import sqlite3
+import stat
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from pilotage import chemins
+from pilotage.memoire import records
+from pilotage.noyau import cadrage, ids, schemas
+from pilotage.noyau import texte as noyau_texte
+from pilotage.noyau.memoire import estimer_tokens
+from pilotage.noyau.schemas.erreurs import ErreurValidation
+
+VERSION = 1
+MAX_MOTS = 16
+MAX_CANDIDATS = 50
+MAX_TOKENS_MIN = 400
+MAX_TOKENS_MAX = 4000
+MAX_TOKENS_DEFAUT = 1200
+COUCHES = ("state", "history", "records", "flags")
+_MOT = re.compile(r"\w+")
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS documents(
+    doc_id TEXT PRIMARY KEY, couche TEXT, scope TEXT, chemin TEXT, mtime_ns INT, taille INT,
+    status TEXT, verified_at TEXT, trust TEXT, contenu TEXT);
+CREATE INDEX IF NOT EXISTS documents_chemin ON documents(chemin);
+CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
+    doc_id UNINDEXED, titre, corps, tags, tokenize='unicode61 remove_diacritics 2');
+"""
+
+
+class _Reconstruire(Exception):
+    """Base d'une autre version : à supprimer et reconstruire."""
+
+
+@dataclass
+class _Fichier:
+    couche: str
+    scope: str
+    chemin: str  # relatif à `memoire()`, séparateur `/`
+    absolu: Path | None
+    mtime_ns: int
+    taille: int
+    lien: bool = False
+
+
+@dataclass
+class _Doc:
+    doc_id: str
+    scope: str
+    status: str
+    verified_at: str
+    trust: str
+    titre: str = ""
+    corps: str = ""
+    tags: str = ""
+
+
+# --- Connexion ------------------------------------------------------------------------------
+
+
+def _ouvrir(cible: str | Path) -> sqlite3.Connection:
+    if cible != ":memory:":
+        Path(cible).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(cible), timeout=5.0, isolation_level=None)
+    try:
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                version = conn.execute("PRAGMA user_version").fetchone()[0]
+                if version == 0:
+                    existe = conn.execute(
+                        "SELECT 1 FROM sqlite_master WHERE name='documents'"
+                    ).fetchone()
+                    if existe:
+                        raise _Reconstruire
+                    for instruction in _SCHEMA.split(";"):
+                        if instruction.strip():
+                            conn.execute(instruction)
+                    conn.execute(f"PRAGMA user_version={VERSION}")
+                    version = VERSION
+                conn.execute("COMMIT")
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+        if version != VERSION:
+            raise _Reconstruire
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+def _supprimer_index(chemin: Path) -> bool:
+    """Supprime la base et ses fichiers WAL ; faux si l'un d'eux est tenu ouvert."""
+    ok = True
+    for suffixe in ("", "-wal", "-shm"):
+        try:
+            Path(f"{chemin}{suffixe}").unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            ok = False
+    return ok
+
+
+def _executer[T](operation: Callable[[sqlite3.Connection], T]) -> T:
+    """Exécute `operation` sur l'index ; reconstruit une base corrompue ou d'une autre version."""
+    chemin = chemins.index_memoire()
+    cible: str | Path = chemin
+    for essai in range(3):
+        conn = None
+        try:
+            conn = _ouvrir(cible)
+            return operation(conn)
+        except (sqlite3.DatabaseError, _Reconstruire) as exc:
+            if isinstance(exc, sqlite3.DatabaseError) and type(exc) is not sqlite3.DatabaseError:
+                raise  # verrou, disque plein… : pas une corruption
+            if cible == ":memory:" or essai == 2:
+                raise
+            if conn is not None:
+                conn.close()
+                conn = None
+            if not _supprimer_index(chemin):
+                cible = ":memory:"
+        finally:
+            if conn is not None:
+                conn.close()
+    raise AssertionError("inatteignable")  # pragma: no cover
+
+
+# --- Énumération et lecture des fichiers ---------------------------------------------------
+
+
+def _signature(chemin: Path) -> tuple[int, int, bool] | None:
+    try:
+        etat = os.lstat(chemin)
+    except OSError:
+        return None
+    if stat.S_ISLNK(etat.st_mode):
+        return 0, 0, True
+    if not stat.S_ISREG(etat.st_mode):
+        return None
+    return etat.st_mtime_ns, etat.st_size, False
+
+
+def _lister_dossier(
+    couche: str, relatif: str, scope: str, suffixe: str, trouves: dict[str, _Fichier]
+) -> None:
+    racine = Path(chemins.memoire()).resolve()
+    segments = relatif.split("/")
+    if not os.path.lexists(racine.joinpath(*segments)):
+        return
+    dossier = records.chemin_sur(*segments)
+    if dossier is None:  # lien ou jonction : le dossier entier est omis
+        trouves[relatif] = _Fichier(couche, scope, relatif, None, 0, 0, lien=True)
+        return
+    try:
+        noms = sorted(os.listdir(dossier))
+    except OSError:
+        return
+    for nom in noms:
+        if not nom.endswith(suffixe):
+            continue
+        signature = _signature(dossier / nom)
+        if signature is None:
+            continue
+        propre = scope
+        if couche in ("state", "history"):
+            propre = nom[: -len(suffixe)]
+            try:
+                ids.valider_cle_projet(propre)
+            except ids.ErreurId:
+                continue
+        elif couche == "records":
+            try:
+                ids.valider_slug(nom[: -len(suffixe)])
+            except ids.ErreurId:
+                continue
+        rel = f"{relatif}/{nom}"
+        trouves[rel] = _Fichier(couche, propre, rel, dossier / nom, *signature)
+
+
+def _enumerer(inclure_flags: bool) -> dict[str, _Fichier]:
+    trouves: dict[str, _Fichier] = {}
+    _lister_dossier("state", "state", "", ".json", trouves)
+    _lister_dossier("history", "history", "", ".jsonl", trouves)
+    racine = Path(chemins.memoire()).resolve()
+    dossier_records = racine / "records"
+    if os.path.lexists(dossier_records):
+        if records.chemin_sur("records") is None:
+            trouves["records"] = _Fichier("records", "", "records", None, 0, 0, lien=True)
+        else:
+            try:
+                scopes = sorted(os.listdir(dossier_records))
+            except OSError:
+                scopes = []
+            for scope in scopes:
+                try:
+                    ids.valider_cle_projet(scope)
+                except ids.ErreurId:
+                    continue
+                _lister_dossier("records", f"records/{scope}", scope, ".md", trouves)
+    if inclure_flags:
+        _lister_dossier("flags", "flags", "", ".json", trouves)
+    return trouves
+
+
+def _raison(texte: str) -> str:
+    return "secret" if noyau_texte.est_secret_probable(texte) else "invalide"
+
+
+def _omis(fichier: _Fichier, raison: str, suite: str = "") -> _Doc:
+    return _Doc(f"omis/{fichier.chemin}{suite}", fichier.scope, f"omis:{raison}", "", "")
+
+
+def _lire_json(fichier: _Fichier, nom: str) -> tuple[dict | None, str]:
+    """`(objet validé, "")` ou `(None, raison)` ; `OSError` si le fichier est illisible."""
+    donnees = fichier.absolu.read_bytes()  # type: ignore[union-attr]
+    try:
+        texte = donnees.decode("utf-8")
+        objet = json.loads(texte)
+        schemas.valider(nom, objet)
+    except UnicodeDecodeError:
+        return None, "invalide"
+    except (ValueError, RecursionError):
+        return None, _raison(donnees.decode("utf-8", errors="replace"))
+    return objet, ""
+
+
+def _docs_state(fichier: _Fichier) -> list[_Doc]:
+    objet, raison = _lire_json(fichier, "memoire_state")
+    if objet is not None and objet["projet"] != fichier.scope:
+        objet, raison = None, "invalide"
+    if objet is None:
+        return [_omis(fichier, raison)]
+    corps = [objet["prochaine_action"], objet.get("branche") or ""]
+    for cle in ("blocages", "fichiers_touches", "sources_explorees"):
+        corps += list(objet.get(cle) or [])
+    corps += [r["ref"] for r in objet.get("refs") or []]
+    doc = _Doc(
+        f"state/{objet['projet']}", objet["projet"], "active", objet["maj"], "agent_state",
+        objet["tache"], "\n".join(c for c in corps if c),
+    )
+    return [doc]
+
+
+def _docs_history(fichier: _Fichier) -> list[_Doc]:
+    donnees = fichier.absolu.read_bytes()  # type: ignore[union-attr]
+    valides: list[dict] = []
+    docs: list[_Doc] = []
+    for rang, brut in enumerate(donnees.split(b"\n")):
+        if not brut.strip():
+            continue
+        try:
+            objet = json.loads(brut.decode("utf-8"))
+            schemas.valider("memoire_history", objet)
+            if objet["projet"] != fichier.scope:
+                raise ErreurValidation("projet")
+        except UnicodeDecodeError:
+            docs.append(_omis(fichier, "invalide", f"#{rang}"))
+        except (ValueError, RecursionError):
+            docs.append(_omis(fichier, _raison(brut.decode("utf-8", "replace")), f"#{rang}"))
+        else:
+            valides.append(objet)
+    annulees = {e["annule"] for e in valides if e.get("annule")}
+    for e in valides:
+        status = "annulation" if e.get("annule") else "annulee" if e["id"] in annulees else "active"
+        corps = "\n".join(t for t in (e["resume"], e.get("raison") or "") if t)
+        docs.append(_Doc(
+            f"history/{e['id']}", e["projet"], status, e["date"], "agent_history", e["titre"],
+            corps,
+        ))
+    return docs
+
+
+def _docs_record(fichier: _Fichier) -> list[_Doc]:
+    slug = fichier.chemin.rsplit("/", 1)[1][: -len(".md")]
+    absolu: Path = fichier.absolu  # type: ignore[assignment]
+    record, raison = records.lire_fiche(absolu, fichier.scope, slug)
+    if record is None:
+        return [_omis(fichier, raison)]
+    return [_Doc(
+        f"records/{record['id']}", record["scope"], record["status"], record["verified_at"],
+        "curated", record["titre"], record["corps"], " ".join(record.get("tags") or []),
+    )]
+
+
+def _docs_flag(fichier: _Fichier) -> list[_Doc]:
+    objet, raison = _lire_json(fichier, "memoire_flag")
+    if objet is not None and f"{objet['id']}.json" != fichier.chemin.rsplit("/", 1)[1]:
+        objet, raison = None, "invalide"
+    if objet is None:
+        return [_omis(fichier, raison)]
+    return [_Doc(
+        f"flags/{objet['id']}", objet["projet"], "active", objet["date"], "agent_flag",
+        objet["kind"], objet["detail"],
+    )]
+
+
+_LECTEURS = {
+    "state": _docs_state, "history": _docs_history, "records": _docs_record, "flags": _docs_flag,
+}
+
+
+def _docs_de(fichier: _Fichier) -> list[_Doc] | None:
+    """Documents d'un fichier ; `None` si le fichier est illisible (réessayé plus tard)."""
+    if fichier.lien:
+        return [_omis(fichier, "lien")]
+    try:
+        docs = _LECTEURS[fichier.couche](fichier)
+    except OSError:
+        return None
+    for doc in docs:
+        if not doc.status.startswith("omis:") and noyau_texte.est_secret_probable(
+            "\n".join((doc.titre, doc.corps, doc.tags))
+        ):
+            doc.status, doc.titre, doc.corps, doc.tags = "omis:secret", "", "", ""
+            doc.doc_id = f"omis/{fichier.chemin}#{doc.doc_id}"
+    return docs
+
+
+# --- Réindexation ---------------------------------------------------------------------------
+
+
+def _supprimer_chemin(conn: sqlite3.Connection, chemin: str) -> None:
+    conn.execute(
+        "DELETE FROM documents_fts WHERE rowid IN (SELECT rowid FROM documents WHERE chemin=?)",
+        (chemin,),
+    )
+    conn.execute("DELETE FROM documents WHERE chemin=?", (chemin,))
+
+
+def _inserer(conn: sqlite3.Connection, fichier: _Fichier, doc: _Doc) -> bool:
+    couche = fichier.couche
+    contenu = "\n".join((doc.titre, doc.corps, doc.tags))
+    curseur = conn.execute(
+        "INSERT OR IGNORE INTO documents VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (doc.doc_id, couche, doc.scope, fichier.chemin, fichier.mtime_ns, fichier.taille,
+         doc.status, doc.verified_at, doc.trust, contenu),
+    )
+    if curseur.rowcount == 0:
+        return False
+    if not doc.status.startswith("omis:"):
+        conn.execute(
+            "INSERT INTO documents_fts(rowid, doc_id, titre, corps, tags) VALUES (?,?,?,?,?)",
+            (curseur.lastrowid, doc.doc_id, doc.titre, doc.corps, doc.tags),
+        )
+    return True
+
+
+def _reindexer(conn: sqlite3.Connection, inclure_flags: bool) -> dict:
+    compteurs = dict.fromkeys(
+        ("ajoutes", "modifies", "supprimes", "inchanges", "illisibles", "doublons"), 0
+    )
+    trouves = _enumerer(inclure_flags)
+    couches = {"state", "history", "records"} | ({"flags"} if inclure_flags else set())
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        connus = {
+            ligne[0]: (ligne[1], ligne[2], ligne[3])
+            for ligne in conn.execute(
+                "SELECT chemin, mtime_ns, taille, couche FROM documents GROUP BY chemin"
+            )
+        }
+        for chemin, (_m, _t, couche) in connus.items():
+            if couche in couches and chemin not in trouves:
+                _supprimer_chemin(conn, chemin)
+                compteurs["supprimes"] += 1
+        for chemin, fichier in trouves.items():
+            ancien = connus.get(chemin)
+            if ancien is not None and ancien[:2] == (fichier.mtime_ns, fichier.taille):
+                compteurs["inchanges"] += 1
+                continue
+            docs = _docs_de(fichier)
+            if docs is None:
+                compteurs["illisibles"] += 1
+                continue
+            if ancien is not None:
+                _supprimer_chemin(conn, chemin)
+            compteurs["modifies" if ancien is not None else "ajoutes"] += 1
+            for doc in docs:
+                if not _inserer(conn, fichier, doc):
+                    compteurs["doublons"] += 1
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    return compteurs
+
+
+def reindexer(inclure_flags: bool = False) -> dict:
+    """Réindexation incrémentale ; rend les compteurs (voir le docstring du module)."""
+    return _executer(lambda conn: _reindexer(conn, inclure_flags))
+
+
+# --- Recherche ------------------------------------------------------------------------------
+
+
+def _requete_fts(requete: str) -> str:
+    mots = _MOT.findall(requete)[:MAX_MOTS]
+    return " OR ".join(f'"{mot}"' for mot in mots)
+
+
+def _valider_max_tokens(max_tokens: object) -> int:
+    if type(max_tokens) is not int or not MAX_TOKENS_MIN <= max_tokens <= MAX_TOKENS_MAX:
+        raise ValueError(f"max_tokens : entier de {MAX_TOKENS_MIN} à {MAX_TOKENS_MAX} attendu")
+    return max_tokens
+
+
+def _portee(
+    projet: str | None, toutes_cles: bool, couche: str | None, inclure_flags: bool
+) -> tuple[str, list[str]]:
+    clauses: list[str] = []
+    params: list[str] = []
+    if not toutes_cles:
+        scopes = [ids.CLE_GLOBALE]
+        if projet is not None:
+            scopes.insert(0, ids.valider_cle_projet(projet))
+        clauses.append(f"d.scope IN ({','.join('?' * len(scopes))})")
+        params += scopes
+    if couche is not None:
+        if couche not in COUCHES:
+            raise ValueError(f"couche : {', '.join(COUCHES)} attendu")
+        if couche == "flags" and not inclure_flags:
+            raise ValueError("couche flags : inclure_flags=True requis")
+        clauses.append("d.couche = ?")
+        params.append(couche)
+    elif not inclure_flags:
+        clauses.append("d.couche != 'flags'")
+    return "".join(f" AND {c}" for c in clauses), params
+
+
+def _chercher(
+    conn: sqlite3.Connection, requete: str, portee: str, params: list[str], max_tokens: int,
+    nonce: str,
+) -> dict:
+    omis: dict[str, int] = {}
+
+    def compter(raison: str, n: int = 1) -> None:
+        if n:
+            omis[raison] = omis.get(raison, 0) + n
+
+    for raison, n in conn.execute(
+        f"SELECT d.status, count(*) FROM documents d WHERE d.status LIKE 'omis:%'{portee} "
+        "GROUP BY d.status",
+        params,
+    ):
+        compter(raison.removeprefix("omis:"), n)
+    fts = _requete_fts(requete)
+    blocs: list[tuple[str, str, str]] = []
+    resultats: list[dict] = []
+    if fts:
+        for statut, n in conn.execute(
+            "SELECT d.status, count(*) FROM documents_fts JOIN documents d ON d.rowid = "
+            "documents_fts.rowid WHERE documents_fts MATCH ? AND d.status != 'active' "
+            f"AND d.status NOT LIKE 'omis:%'{portee} GROUP BY d.status",
+            [fts, *params],
+        ):
+            compter(statut, n)
+        lignes = conn.execute(
+            "SELECT d.doc_id, d.couche, d.scope, d.trust, d.contenu, documents_fts.titre, "
+            "snippet(documents_fts, -1, '', '', '…', 32), bm25(documents_fts) "
+            "FROM documents_fts JOIN documents d ON d.rowid = documents_fts.rowid "
+            f"WHERE documents_fts MATCH ? AND d.status = 'active'{portee} "
+            "ORDER BY bm25(documents_fts), d.doc_id LIMIT ?",
+            [fts, *params, MAX_CANDIDATS],
+        ).fetchall()
+        for doc_id, couche, scope, trust, contenu, titre, extrait, rang in lignes:
+            if noyau_texte.est_secret_probable(contenu):
+                compter("secret")
+                continue
+            resultat = {"doc_id": doc_id, "couche": couche, "scope": scope, "score": -rang}
+            if couche == "flags":
+                resultats.append(resultat)
+                continue
+            texte = f"Titre : {titre}" + (f"\n{extrait}" if extrait.strip() else "")
+            essai = [*blocs, (doc_id, trust, texte)]
+            try:
+                rendu = cadrage.cadrer_memoire(essai, nonce)
+            except ids.ErreurId:
+                compter("invalide")
+                continue
+            if estimer_tokens(rendu) > max_tokens:
+                compter("budget")
+                continue
+            blocs = essai
+            resultats.append(resultat)
+    texte = cadrage.cadrer_memoire(blocs, nonce) if blocs else ""
+    return {
+        "texte": texte,
+        "tokens_estimes": estimer_tokens(texte),
+        "resultats": resultats,
+        "omis": omis,
+    }
+
+
+def chercher(
+    requete: str,
+    *,
+    projet: str | None,
+    toutes_cles: bool = False,
+    couche: str | None = None,
+    inclure_flags: bool = False,
+    max_tokens: int = MAX_TOKENS_DEFAUT,
+) -> dict:
+    """Réindexe puis cherche `requete` ; résultat décrit dans le docstring du module.
+
+    `ValueError` (`ErreurId` comprise) pour un `projet`, une `couche` ou un `max_tokens` refusé,
+    `TypeError` si `requete` n'est pas une chaîne.
+    """
+    if not isinstance(requete, str):
+        raise TypeError("requete : chaîne attendue")
+    max_tokens = _valider_max_tokens(max_tokens)
+    portee, params = _portee(projet, toutes_cles, couche, inclure_flags)
+    nonce = os.urandom(16).hex()
+
+    def operation(conn: sqlite3.Connection) -> dict:
+        _reindexer(conn, inclure_flags)
+        return _chercher(conn, requete, portee, params, max_tokens, nonce)
+
+    return _executer(operation)
