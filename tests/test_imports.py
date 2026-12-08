@@ -19,10 +19,15 @@ PILOTAGE_AUTORISE: dict[str, set[str]] = {
     "serveur": {"noyau", "chemins", "sync", "rapport", "serveur"},
     "installation": {"noyau", "chemins", "installation"},
     "rapport": {"noyau", "chemins", "scan", "rapport"},
-    "lancer": {"noyau", "chemins", "scan", "sync", "serveur", "installation", "rapport"},
+    "memoire": {"noyau", "chemins", "memoire"},
+    "mcp": {"noyau", "chemins", "memoire", "mcp"},
+    "lancer": {"noyau", "chemins", "scan", "sync", "serveur", "installation", "rapport", "memoire",
+               "mcp"},
 }
 # Paquets tiers permis (PyYAML : outils seulement).
-TIERS_AUTORISES: dict[str, set[str]] = {"scan": {"yaml"}, "sync": {"yaml"}, "serveur": {"yaml"}}
+TIERS_AUTORISES: dict[str, set[str]] = {
+    "scan": {"yaml"}, "sync": {"yaml"}, "serveur": {"yaml"}, "memoire": {"yaml"},
+}
 # Noyau : liste blanche de la bibliothèque standard (calcul pur, sans E/S, processus ni réseau).
 # Une story qui a besoin d'un autre module pur l'ajoute ici, avec son motif.
 STDLIB_NOYAU: set[str] = {
@@ -34,8 +39,11 @@ STDLIB_NOYAU: set[str] = {
 # Autres couches : liste noire (processus et réseau interdits à `chemins`).
 STDLIB_INTERDITE: dict[str, set[str]] = {
     "chemins": {"subprocess", "socket", "http", "urllib", "asyncio", "multiprocessing"},
+    "mcp": {"socket", "http", "urllib"},
 }
-COUCHES_PAQUETS = {"noyau", "hooks", "scan", "sync", "serveur", "installation", "rapport"}
+COUCHES_PAQUETS = {
+    "noyau", "hooks", "scan", "sync", "serveur", "installation", "rapport", "memoire", "mcp",
+}
 
 
 def _couche_du_fichier(relatif: Path) -> str | None:
@@ -189,6 +197,33 @@ def _depot_factice(racine: Path, fichiers: dict[str, str]) -> Path:
         ("pilotage/installation/fusion.py", "import yaml\n", "paquet tiers interdit"),
         ("lancer.py", "def f():\n    from pilotage.hooks import stop\n",
          "lancer (lancer.py:2) importe pilotage.hooks.stop : couche lancer -> hooks"),
+        ("pilotage/mcp/serveur.py", "import yaml\n", "importe yaml : paquet tiers interdit"),
+        ("pilotage/mcp/serveur.py", "import socket\n",
+         "importe socket : module interdit dans la couche mcp"),
+        ("pilotage/mcp/serveur.py", "import http.client\n",
+         "importe http.client : module interdit"),
+        ("pilotage/mcp/serveur.py", "from urllib import request\n",
+         "importe urllib : module interdit"),
+        ("pilotage/mcp/serveur.py", "from pilotage.hooks import stop\n",
+         "couche mcp -> hooks hors du graphe"),
+        ("pilotage/mcp/serveur.py", "from pilotage.sync import cycle\n",
+         "couche mcp -> sync hors du graphe"),
+        ("pilotage/mcp/serveur.py", "from pilotage.serveur import http\n",
+         "couche mcp -> serveur hors du graphe"),
+        ("pilotage/mcp/serveur.py", "from pilotage.scan import cli\n",
+         "couche mcp -> scan hors du graphe"),
+        ("pilotage/mcp/serveur.py", "from pilotage.rapport import cli\n",
+         "couche mcp -> rapport hors du graphe"),
+        ("pilotage/memoire/index.py", "from pilotage.hooks import stop\n",
+         "couche memoire -> hooks hors du graphe"),
+        ("pilotage/memoire/index.py", "from pilotage.sync import cycle\n",
+         "couche memoire -> sync hors du graphe"),
+        ("pilotage/memoire/index.py", "from pilotage.serveur import http\n",
+         "couche memoire -> serveur hors du graphe"),
+        ("pilotage/memoire/index.py", "from pilotage.mcp import serveur\n",
+         "couche memoire -> mcp hors du graphe"),
+        ("pilotage/memoire/index.py", "import numpy\n",
+         "paquet tiers interdit dans la couche memoire"),
         ("pilotage/web/x.py", "", "pilotage.web.x (pilotage/web/x.py) : fichier Python hors"),
         ("pilotage/divers.py", "", "fichier Python hors des couches"),
     ],
@@ -209,7 +244,12 @@ def test_imports_permis_acceptes(tmp_path):
             "pilotage/hooks/stop.py": "import subprocess\nfrom pilotage import chemins\n",
             "pilotage/sync/cycle.py": "import yaml\nfrom pilotage.scan import cli\n",
             "pilotage/serveur/http.py": "from ..sync import cycle\nimport pilotage\n",
-            "lancer.py": "def f():\n    from pilotage.installation.cli import main\n",
+            "pilotage/memoire/index.py":
+                "import sqlite3, subprocess, yaml\nfrom pilotage import chemins\n",
+            "pilotage/mcp/serveur.py": "import sqlite3, json\nfrom pilotage.memoire import index\n",
+            "lancer.py": "def f():\n    from pilotage.installation.cli import main\n"
+                         "    from pilotage.memoire.cli import main\n"
+                         "    from pilotage.mcp.cli import main\n",
         },
     )
     assert violations(racine) == []

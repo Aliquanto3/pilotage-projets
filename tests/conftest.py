@@ -7,8 +7,9 @@ l'isolement et un cycle `sync` réel a poussé vers le vrai dépôt) :
   local inexistant, en plus de toute config git qu'un test pose avec `GIT_CONFIG_GLOBAL`) ; un test
   qui retire l'isolement de sa fonction retombe sur celui-ci, jamais sur le vrai profil ;
 - fonction : isolement propre à chaque test, puis gardes qui font échouer le test si la racine
-  locale sort du dossier temporaire de pytest, si un clone `donnees` vise (URL effective)
-  github.com, ou si une variable de session a été retirée sans monkeypatch (rétablie aussitôt).
+  locale sort du dossier temporaire de pytest, si un clone `donnees` ou `memoire` vise (URL
+  effective) github.com, ou si une variable de session a été retirée sans monkeypatch
+  (rétablie aussitôt).
 """
 
 import os
@@ -25,6 +26,7 @@ _SESSION: dict[str, str] = {}  # variables de session, vérifiées après chaque
 # Identité GitHub neutre (story 7.1) : aucun test ne vise le vrai propriétaire ni son dépôt.
 PROPRIETAIRE_TEST = "proprio-test"
 DEPOT_DONNEES_TEST = "proprio-test/donnees-test"
+DEPOT_MEMOIRE_TEST = "proprio-test/memoire-test"
 UTILISATEUR_TEST = "Personne Test"
 
 
@@ -39,6 +41,7 @@ def _profil(racine: Path) -> dict[str, str]:
         chemins.VARIABLE_RACINE: str(racine / "racine"),
         chemins.VARIABLE_PROPRIETAIRE: PROPRIETAIRE_TEST,
         chemins.VARIABLE_DEPOT_DONNEES: DEPOT_DONNEES_TEST,
+        chemins.VARIABLE_DEPOT_MEMOIRE: DEPOT_MEMOIRE_TEST,
         chemins.VARIABLE_UTILISATEUR: UTILISATEUR_TEST,
     }
 
@@ -147,14 +150,17 @@ def garde_isolement(racine_locale_isolee, tmp_path_factory):
     except chemins.ErreurConfiguration:  # config.json invalide laissée par le test : défaut
         racine = Path(os.environ.get("LOCALAPPDATA", "")) / "pilotage-projets"
     assert _sous(racine, base), f"racine locale hors du dossier de test : {racine}"
-    donnees = racine / "donnees"
-    if (donnees / ".git").exists():
-        urls = [
-            subprocess.run(
-                ["git", "-C", str(donnees), *args],
-                capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
-            ).stdout
-            for args in (["ls-remote", "--get-url", "origin"],
-                         ["remote", "get-url", "--push", "origin"])
-        ]
-        assert not any("github.com" in u for u in urls), f"clone de test relié à GitHub : {urls}"
+    for nom in ("donnees", "memoire"):
+        clone = racine / nom
+        if (clone / ".git").exists():
+            urls = [
+                subprocess.run(
+                    ["git", "-C", str(clone), *args],
+                    capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
+                ).stdout
+                for args in (["ls-remote", "--get-url", "origin"],
+                             ["remote", "get-url", "--push", "origin"])
+            ]
+            assert not any("github.com" in u for u in urls), (
+                f"clone de test {nom} relié à GitHub : {urls}"
+            )
