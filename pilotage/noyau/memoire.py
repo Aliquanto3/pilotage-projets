@@ -11,7 +11,7 @@ préambule, délimiteurs, métadonnées).
 
 import re
 import unicodedata
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from pilotage.noyau import cadrage
 from pilotage.noyau import texte as noyau_texte
@@ -41,18 +41,18 @@ def parser_frontmatter(contenu: str) -> tuple[str, str]:
     """`(frontmatter_brut, corps)` d'une fiche `records/<scope>/<slug>.md`.
 
     La première ligne doit être `---` (BOM UTF-8 initial toléré), le frontmatter s'arrête à la
-    ligne `---` suivante ; les fins de ligne `\\r\\n` sont admises sur ces deux lignes. Le
+    ligne `---` suivante ; les fins de ligne `\\r\\n` sont ramenées à `\\n` partout. Le
     frontmatter est rendu tel quel (sans désérialisation) et le corps est tout ce qui suit la
     ligne fermante. Lève `ErreurFrontmatter` si l'une des deux lignes manque, `TypeError` si
     `contenu` n'est pas une chaîne.
     """
     if not isinstance(contenu, str):
         raise TypeError("contenu : chaîne attendue")
-    lignes = contenu.removeprefix("﻿").split("\n")
-    if lignes[0].rstrip("\r") != "---":
+    lignes = contenu.removeprefix("﻿").replace("\r\n", "\n").split("\n")
+    if lignes[0] != "---":
         raise ErreurFrontmatter("frontmatter : ligne --- initiale attendue")
     for rang in range(1, len(lignes)):
-        if lignes[rang].rstrip("\r") == "---":
+        if lignes[rang] == "---":
             return "\n".join(lignes[1:rang]), "\n".join(lignes[rang + 1:])
     raise ErreurFrontmatter("frontmatter : ligne --- fermante attendue")
 
@@ -171,8 +171,9 @@ def empaqueter_contexte(
     ceux de `_global`, chacun trié par pertinence décroissante (mots distincts de `state.tache`,
     pliés, d'au moins trois lettres, trouvés dans titre, tags et corps), puis `verified_at`
     décroissant, puis `id` (`trust=curated`) ; 3. les `MAX_HISTORY` History les plus récentes par
-    `id` décroissant, hors annulations et entrées annulées (`trust=agent_history`), les plus
-    anciennes au-delà n'étant ni rendues ni listées dans `omis` ; 4. la ligne
+    `id` décroissant, hors annulations et entrées annulées (`trust=agent_history`) ; le parcours
+    s'arrête à la cinquième retenue : rien de plus ancien n'est rendu ni listé dans `omis`
+    (annulations comprises), qui reste borné quelle que soit la taille du journal ; 4. la ligne
     `ligne_flags(nb_flags)`, hors cadre, toujours présente.
 
     Budget : `estimer_tokens(texte) <= max_tokens`, préambule, délimiteurs et ligne des flags
@@ -236,7 +237,8 @@ def empaqueter_contexte(
             omis.append({"id": identifiant, "raison": record["status"]})
             continue
         verifie = date.fromisoformat(record["verified_at"])
-        if jour > verifie + timedelta(days=record["ttl_days"]):
+        # Écart en jours, pas `verifie + ttl` : aucune OverflowError près de 9999-12-31.
+        if (jour - verifie).days > record["ttl_days"]:
             omis.append({"id": identifiant, "raison": "expire"})
             continue
         tags = list(record.get("tags") or [])
@@ -262,8 +264,10 @@ def empaqueter_contexte(
             omis.append({"id": identifiant, "raison": "annulee"})
         elif _suspect(entree["titre"], entree["resume"], entree.get("raison") or ""):
             omis.append({"id": identifiant, "raison": "secret"})
-        elif len(retenues) < MAX_HISTORY:
+        else:
             retenues.append((identifiant, entree))
+            if len(retenues) == MAX_HISTORY:
+                break  # `omis` reste borné : rien n'est listé au-delà de la cinquième retenue
     for identifiant, entree in retenues:
         if not placer(identifiant, "agent_history", _rendre_history(entree)):
             omis.append({"id": identifiant, "raison": "budget"})

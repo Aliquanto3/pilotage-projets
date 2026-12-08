@@ -101,7 +101,7 @@ def test_frontmatter_et_corps():
 
 def test_frontmatter_crlf_et_bom():
     contenu = "﻿---\r\nschema: 1\r\n---\r\ncorps\r\n"
-    assert memoire.parser_frontmatter(contenu) == ("schema: 1\r", "corps\r\n")
+    assert memoire.parser_frontmatter(contenu) == ("schema: 1", "corps\n")
 
 
 def test_frontmatter_vide_et_corps_vide():
@@ -294,6 +294,23 @@ def test_history_annulees_et_annulations_exclues_cinq_plus_recentes():
         {"id": "history/20261201T100007Z-0000000a", "raison": "annulee"},
     ]
     assert "Jalon 7" not in resultat["texte"] and "Jalon 1" not in resultat["texte"]
+
+
+def test_history_omis_borne_au_dela_des_cinq_retenues():
+    # Annulations et entrées annulées plus anciennes que la cinquième retenue : non listées.
+    anciennes = [_history(1), _history(2, annule="20261201T100001Z-0000000a")]
+    recentes = [_history(n) for n in range(10, 15)]
+    resultat = _paquet(history=[*anciennes, *recentes])
+    assert resultat["inclus"] == [
+        f"history/20261201T1000{n:02d}Z-0000000a" for n in (14, 13, 12, 11, 10)
+    ]
+    assert resultat["omis"] == []
+
+
+def test_record_verifie_en_9999_ne_plante_pas():
+    record = _record("loin", verified_at="9999-12-31", ttl_days=3650)
+    resultat = _paquet(records=[record])
+    assert resultat["inclus"] == [f"records/{PROJET}/loin"]
 
 
 def test_rendu_history_avec_raison():

@@ -140,6 +140,15 @@ def test_nonce_coupe_par_un_cf_neutralise():
     assert corps == cadrage.NEUTRALISE
 
 
+@pytest.mark.parametrize(
+    "piege",
+    ["ᴘɪʟᴏᴛᴀɢᴇ-ᴍᴇᴍᴏɪʀᴇ-FIN",  # petites capitales, dont U+0280
+     "PILOTAGE-MEMOᎥᏒE"],  # tchéroki SV (U+13D2) pour R
+)
+def test_sosies_de_r_neutralises(piege):
+    assert cadrage.NEUTRALISE in cadrage.neutraliser_memoire(piege)
+
+
 def test_neutraliser_des_messages_inchange():
     assert cadrage.neutraliser("PILOTAGE-MEMOIRE") == "PILOTAGE-MEMOIRE"
     assert cadrage.neutraliser("x PILOTAGE-MESSAGE y") == f"x {cadrage.NEUTRALISE} y"

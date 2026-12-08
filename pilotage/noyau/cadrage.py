@@ -83,9 +83,9 @@ _SOSIES = {
     "ι": "l", "τ": "t", "ε": "e", "κ": "k", "ν": "v", "ı": "l", "ɩ": "l", "ɑ": "a",
     "μ": "m", "ϲ": "c", "ս": "u", "օ": "o",  # grec (Μ), arménien
     "Ꭺ": "a", "Ꭼ": "e", "Ꮐ": "g", "Ꮇ": "m", "Ꮲ": "p", "Ꮪ": "s", "Ꭲ": "t", "Ꮮ": "l",
-    "Ꭵ": "l", "Ꮎ": "o", "Ꮻ": "o",  # tchéroki (`casefold` rend la majuscule)
+    "Ꭵ": "l", "Ꮎ": "o", "Ꮻ": "o", "Ꮢ": "r",  # tchéroki (`casefold` rend la majuscule)
     "ᴀ": "a", "ᴇ": "e", "ɢ": "g", "ʟ": "l", "ᴍ": "m", "ᴏ": "o", "ᴘ": "p", "ꜱ": "s",
-    "ᴛ": "t", "ɪ": "l",  # petites capitales latines
+    "ᴛ": "t", "ɪ": "l", "ʀ": "r",  # petites capitales latines
     "0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7": "t", "9": "g", "i": "l",
 }
 _SANS_CHASSE = frozenset({"Mn", "Me", "Cf"})
