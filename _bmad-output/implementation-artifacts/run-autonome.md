@@ -1,44 +1,42 @@
-# Run autonome : pilotage-projets, epics 8 et 9 (`v0.6.0`, `v0.7.0`)
+# Run autonome : pilotage-projets, Palier 1 « socle mémoire MCP » (`v0.7.0` puis `v0.8.0`)
 
-Fichier d'état de l'orchestrateur, à relire en premier après chaque `/clear`. Lu par `/agent-cost-kit:avancement-run`. Run précédent (stories 4.7 à 5.6, terminé le 2026-11-11) : archive privée du projet, hors de ce dépôt. Ce dépôt est **public** : ce fichier ne porte ni chemin absolu, ni prénom, ni coût, ni détail du dépôt de données (`tests/test_publication.py` en garde une partie).
+Fichier d'état de l'orchestrateur, à relire en premier après chaque `/clear`. Lu par `/agent-cost-kit:avancement-run`. Run précédent (epics 8 et 9) : historique Git de ce fichier. Ce dépôt est **public** : ce fichier ne porte ni chemin absolu, ni prénom, ni coût, ni détail du dépôt de données ou du dépôt mémoire (`tests/test_publication.py` en garde une partie).
 
-- **Planification** (hors dépôt, dossier `_bmad-output/` partagé de la racine GitHub) : `planning-artifacts/epics-pilotage-projets.md`, epics 8 (reprise du fil) et 9 (rapport de la semaine) ; architecture `ARCHITECTURE-SPINE.md` ; UX `ux-designs/ux-pilotage-projets-2026-11-05/`. Origine : plan `veille-agents-code/synthese/plan-memoire-agents-2026-11-14.md`, étapes 3 et 4.
-- **Suivi** : `sprint-status.yaml`, à côté de ce fichier. Specs : `specs/`. Second avis : `reprise/second-avis-<id>.md`. Décisions à confirmer : `decisions-a-confirmer.md`, à côté de ce fichier.
-- **Worktrees** : `../_worktrees/pilotage-<id>`, branches `story/<id>`.
+- **Spec** : `specs/p1-memoire-mcp-socle.md` (source de vérité du palier ; P2 et P3 hors run). Sa section « Précisions après relecture » prime et se découpe par story : la recopier dans le prompt de dev-story. Relecture V0 : `reprise/relecture-spec-p1.md` ; décisions D-P1-1 à D-P1-7 validées.
+- **Suivi** : `sprint-status.yaml`, à côté de ce fichier. Second avis : `reprise/second-avis-<id>.md`. Décisions à confirmer : `decisions-a-confirmer.md`. Revue : `REVIEW.md` à la racine.
+- **Worktrees** : `../_worktrees/pilotage-<id>`, branches `story/<id>` (`<id>` : `p1-0` … `p1-8`).
 
 ## Périmètre
 
 | Périmètre | Epics | Note |
 |---|---|---|
-| Dans le run | Epics 8 à 9 | 8.2, 8.3 (8.1 déjà fusionnée), 9.1 à 9.4 |
-| Hors run | Epic 6 | 6.1 à 6.5 dépendent de l'utilisateur (étiquetage, banc, 50 sessions, recette) |
+| Dans le run | Palier 1 (P1.0 à P1.8) | socle `memoire-agents` : noyau, stockage, index FTS5, sync Git, CLI, serveur MCP `stdio`, 2 skills, docs |
+| Hors run | Palier 2, Palier 3, Epic 6 | P1.9 recette réelle multi-agents (humaine) ; 6.x dépendent de l'utilisateur |
 
 Au plus 2 stories en développement à la fois, chacune dans son worktree.
-Plafond : 2 agents actifs à la fois dans ce run (un second run tourne sur le même PC, dans `librarian-bench`).
 
 ## Règles
 
-- Types : `dev` (dev-story → second-avis → reviewer → intégration), `mixte` (code par l'agent, puis « attente humaine »), `humaine` (jamais confiée à un agent). ★ = story pivot, dev-story sur Opus.
-- Chaîne par story : `agent-cost-kit:dev-story` (Sonnet ; Opus pour 8.2, 8.3, 9.2 et 9.4, à risque) → `agent-cost-kit:second-avis` → `agent-cost-kit:reviewer` (Opus, rebasé d'abord, avec la liste du second avis et l'état de la CI de la branche) → PR, CI verte sur les trois OS, fusion. Appels bloquants, jamais en arrière-plan.
-- **Stories à risque (8.2, 8.3, 9.2, 9.4)** : l'orchestrateur écrit la spec dans `specs/` d'après l'epic et le code ; un sous-agent Opus indépendant, en lecture seule, la relit avant le code (décision du 2026-11-14). Les points de sécurité, de protocole ou de publication vont dans `decisions-a-confirmer.md` ; la story se développe, mais sa fusion attend la validation de l'utilisateur (`attente humaine` au journal) et le run avance sur le reste.
-- **Stories non à risque (9.1, 9.3)** : dev-story directement sur l'entrée de l'epic (petite story bien décrite).
-- 9.4 change un écran : vérification `verif-front` après dev-story, correction seulement sur un FAIL de la spec.
-- Deux stories du même écran ou du même fichier partagé ne vont jamais dans la même vague (8.2 et 8.3 : même injection, même `regle-marqueur.md`).
-- Fichiers d'état du run (ce fichier, sprint status, décisions) : jamais dans une PR de story, seulement par une PR `chore/etat-run-*`. Fusion des PR par `scripts/file_prs.py` du kit ; journaliser `fusion` seulement après avoir vérifié `MERGED`. Avant de fusionner, vérifier que les contrôles existent.
-- Suite complète : par la CI de branche ; en local, ruff et tests ciblés. Attente : `gh run watch <id> --interval 60 --exit-status`. Toute CI rouge va au journal, même corrigée dans la foulée.
-- **Avant chaque push** : `uv run pytest -q tests/test_publication.py` vert. `tests/test_sync_ps1.py` joué en local pour toute story qui touche `pilotage/installation/` (8.2).
-- Tests par `PILOTAGE_RACINE_LOCALE`, jamais dans les vrais dossiers ; dans chaque prompt d'agent : jamais de vrai `sync`, de planificateur, de `claude` (sauf l'essai de 8.2 ci-dessous) ni de `~/.claude`.
-- **Essai réel de `PreCompact` (8.2)** : seulement par `claude -p --settings <fichier temporaire>` lancé dans un dossier de travail temporaire, avec `PILOTAGE_RACINE_LOCALE` pointé vers un dossier temporaire. Résultat (ce que `PreCompact` peut rendre, `trigger`, sous-agent) consigné dans la spec de 8.2.
-- Versions : `v0.6.0` après la fusion de 8.3 (fin de l'epic 8), `v0.7.0` après 9.4, toujours tagué après `v0.6.0`. Release seulement après une CI verte de `main` sur le commit tagué. Manifeste `VERSION`, tag annoté, release avec notes, puis runtime publié dans le dépôt de configuration (`outils/publier_config.py`).
-- `git worktree prune` avant chaque lancement ; worktrees supprimés en fin de run seulement (`scripts/menage_run.py` en simulation, puis `--appliquer` ; branches distantes seulement avec `--distant`, liste montrée à l'utilisateur).
+- Types : `dev` (dev-story → second-avis → reviewer → intégration), `humaine` (jamais confiée à un agent). ★ = story pivot ou à risque, dev-story sur Opus.
+- Chaîne par story : `agent-cost-kit:dev-story` (Sonnet ; Opus pour ★) → `agent-cost-kit:second-avis` → `agent-cost-kit:reviewer` (Opus, rebasé d'abord, avec la liste du second avis, `REVIEW.md` et l'état de la CI de la branche) → PR, CI verte, fusion. Appels bloquants, jamais en arrière-plan.
+- Prompt de dev-story : la section de la spec qui concerne la story, recopiée (pas toute la spec), les contrats partagés ci-dessous, les fichiers interdits (ceux de l'autre story de la vague), les tests à créer nommés par la spec.
+- **Palier à risque élevé** (injection mémoire, protocole MCP) : V0 relit la spec avant tout code (sous-agent Opus indépendant, lecture seule, contre le code et contre la spécification MCP `2025-03-26`). Les points de sécurité ou de protocole vont dans `decisions-a-confirmer.md` ; une story dont la fusion dépend d'un tel point se développe, mais sa fusion attend l'utilisateur (`attente humaine`) et le run avance sur le reste.
+- Deux stories d'une même vague ne touchent jamais le même fichier (colonne « Fichiers » ci-dessous). `tests/test_imports.py` et `tests/conftest.py` ne sont touchés que par P1.0 ; `lancer.py` par P1.6 puis P1.7.
+- Fichiers d'état du run (ce fichier, sprint status, décisions, relecture) : jamais dans une PR de story, seulement par une PR `chore/etat-run-*`. Fusion par `scripts/file_prs.py` du kit ; journaliser `fusion` seulement après `MERGED` vérifié. Avant de fusionner, vérifier que les contrôles existent.
+- Suite complète : par la CI de branche (Windows) ; en local, ruff et tests ciblés. Attente : `gh run watch <id> --interval 60 --exit-status`. Toute CI rouge va au journal, même corrigée dans la foulée.
+- **Avant chaque push** : `uv run --all-groups pytest -q tests/test_publication.py tests/test_imports.py` vert.
+- Tests par `PILOTAGE_RACINE_LOCALE` et `PILOTAGE_DEPOT_MEMOIRE`, jamais dans les vrais dossiers. Dans chaque prompt d'agent : jamais de vrai `sync` (ni `pilotage`, ni `memoire`), jamais de `gh repo create`, de planificateur, de `claude` ni de `~/.claude` ; `git` seulement sur des dépôts nus créés sous `tmp_path`.
+- SQLite : vérifier en tête de P1.4 que le `sqlite3` de la CI a FTS5 (`pragma compile_options`) ; sinon `blocked` et décision.
+- Versions : `v0.7.0` en préalable (epics 8 et 9, fusionnés sans release) ; `v0.8.0` après la fusion de P1.8 et une CI verte de `main`. Manifeste `VERSION`, tag annoté, release avec notes, puis runtime publié dans le dépôt de configuration (`outils/publier_config.py`).
+- `git worktree prune` avant chaque lancement ; worktrees supprimés en fin de run seulement (`scripts/menage_run.py` en simulation, puis `--appliquer`).
 - Heure du journal prise par `date`. `uv run python` sous Windows.
 
-## Autorisations de l'utilisateur (2026-11-14)
+## Autorisations de l'utilisateur
 
-- Pousser les branches `story/*` et `chore/etat-run-*` sur ce dépôt public, ouvrir les PR, les fusionner après CI verte et revue.
-- Tags et releases `v0.6.0` et `v0.7.0` ; publication du runtime dans le dépôt de configuration.
-- **Interdit** : `sync.ps1 restaurer` ou `installer-reglages` sur ce PC, toucher `~/.claude/settings.json`, `portfolio.json` ou le topic `ai-portfolio`. L'activation des nouveaux hooks sur ce PC est faite par l'utilisateur après la release.
-- Une décision qui touche la sécurité ou un AD [ADOPTED] attend son accord (`attente humaine`).
+- 2026-12-08 : découpage, plafond de 2, `REVIEW.md`, release `v0.7.0` en préalable, `v0.8.0` en fin de palier.
+- Héritées du 2026-11-14 : pousser `story/*` et `chore/etat-run-*`, ouvrir les PR, fusionner après CI verte et revue ; publication du runtime dans le dépôt de configuration.
+- **Interdit** : `sync.ps1 restaurer` ou `installer-reglages` sur ce PC, toucher `~/.claude/settings.json`, la config MCP des agents installés, `portfolio.json` ou le topic `ai-portfolio` ; créer le dépôt privé `memoire-agents` (fait par l'utilisateur en P1.9).
+- Une décision qui touche la sécurité, le protocole MCP ou un AD [ADOPTED] attend son accord (`attente humaine`).
 
 ## Sessions autorisées à modifier le périmètre
 
@@ -46,34 +44,57 @@ Plafond : 2 agents actifs à la fois dans ce run (un second run tourne sur le m�
 
 ## Contrats partagés en cours
 
-- Plafond de tout `additionalContext` : 10 000 unités UTF-16, priorité règle, note, état du dépôt, messages (FR41, posé par 8.1).
-- Dossier des rapports : `rapports/` de la racine installée, nom `semaine-AAAA-Www.html` (FR45) ; jamais copié par `sync`.
+- Noms des 5 outils MCP et des sous-commandes CLI : ceux de la spec (`memoire_context_pack`, `memoire_search`, `memoire_state_update`, `memoire_history_append`, `memoire_flag`) ; « `memory_search` » des critères = `memoire_search`.
+- Accesseurs `chemins.memoire()`, `chemins.index_memoire()`, `chemins.depot_memoire()` et variable `PILOTAGE_DEPOT_MEMOIRE` : posés par P1.0, signatures de la spec.
+- Couches `memoire` (`{noyau, chemins, memoire}` + `yaml`) et `mcp` (`{noyau, chemins, memoire, mcp}`, stdlib seule) : déclarées par P1.0 dans `tests/test_imports.py` et `AGENTS.md`.
+- Validateurs `memoire_state`, `memoire_history`, `memoire_record`, `memoire_flag` et preuve `{type, ref}` : posés par P1.1, consommés par P1.3 et suivantes.
+- `cadrer_memoire(blocs, nonce)`, `estimer_tokens`, `parser_frontmatter`, `empaqueter_contexte` : posés par P1.2, consommés par P1.4 et P1.6.
+- `texte.est_secret_probable` (D-P1-1) : posé par P1.1, seul filtre de secrets de la mémoire.
+- Verrou `chemins.verrou_memoire()` : posé par P1.0, pris par P1.3 et P1.5.
+- Signature de `memoire/api.py` (5 opérations, erreurs typées) : posée par P1.6, consommée par P1.7 et les skills.
 
 ## Brief
 
-- **Tâche du run** : étapes 3 et 4 du plan mémoire du 2026-11-14 : finir l'epic 8 (8.2 `PreCompact`, 8.3 état par dépôt et journal de décisions) et livrer l'epic 9 (rapport de la semaine sans appel de modèle), `v0.6.0` puis `v0.7.0`.
-- **Intention courante** : démarrage ; PR `chore/etat-run-sprint7` d'abord (voir Préalable).
-- **Plan des vagues restantes** : V1 à V3 ci-dessous.
-- **Artefacts utiles** : `pilotage/hooks/cycle.py` (`injecter`), `noyau/cadrage.py`, `noyau/texte.py`, `pilotage/sync/cycle.py` (`ETAPES`), `pilotage/serveur/routes.py` (`_declencheur`), spec `specs/8-1-note-reinjectee.md`.
+- **Tâche du run** : livrer le Palier 1 de la spec, `v0.8.0`.
+- **Intention courante** : V0, relecture faite et intégrée ; reste la PR `chore/etat-run-p1` et la release `v0.7.0`.
+- **Plan des vagues restantes** : V0 à V6 ci-dessous.
+- **Artefacts utiles** : `noyau/ids.py`, `noyau/cadrage.py` (`neutraliser`, `preambule`), `noyau/texte.py` (`est_suspect`), `noyau/schemas/` (modèle d'un validateur), `sync/depot.py` (discipline `isPrivate`), `chemins.py` (`ecrire_atomique`, `options_sans_fenetre`), `lancer.py`, `tests/test_imports.py`.
 - **Pièges rencontrés** : (aucun pour l'instant)
 
-## Préalable — PR `chore/etat-run-sprint7`
+## Préalable — V0
 
-Avant V1 : une PR qui commite `.gitignore` (lignes `verif-front` déjà écrites, plus `/_bmad/` et `/.claude/skills/`), `.claude/cost-kit/`, `.claude/agents/verif-front.md`, les specs `6-4-recette-appli.md` et `8-1-note-reinjectee.md`, ce fichier, `decisions-a-confirmer.md` et le sprint status. `tests/test_publication.py` vert avant le push ; `_bmad/` et `.claude/skills/` restent hors du dépôt (ils portent le prénom de l'utilisateur).
+1. Relecture de la spec par un sous-agent Opus indépendant, en lecture seule : cohérence avec le code (`ids`, `cadrage`, `texte`, `chemins`, `test_imports`), conformité MCP `2025-03-26` (`initialize`, capacités, `tools/call` avec `isError`, notifications sans réponse), cas que les schémas ne savent pas exprimer, ambiguïtés de packing. Rendu dans `reprise/relecture-spec-p1.md` ; corrections de la spec par l'orchestrateur, points de sécurité ou de protocole dans `decisions-a-confirmer.md`.
+2. PR `chore/etat-run-p1` : ce fichier, `REVIEW.md`, la spec P1 relue (`status: ready`), le sprint status (entrées P1), `decisions-a-confirmer.md`. `tests/test_publication.py` vert avant le push.
+3. Release `v0.7.0` (epics 8 et 9) : `VERSION`, tag annoté, release avec notes, après CI verte de `main`.
 
-## Sprint 7 — Reprise du fil et rapport de la semaine, `v0.6.0` puis `v0.7.0`
+## Sprint 10 — Palier 1, socle mémoire MCP, `v0.8.0`
 
 | Vague | Stories en parallèle | Après | Fichiers ou écrans touchés |
 |---|---|---|---|
-| V1 | 8.2 · 9.1 | 8.2 ← 8.1 | 8.2 `pilotage/hooks/`, `hooks-pilotage.json`, `pilotage/installation/`, `outils/bench_hooks.py` ; 9.1 `pilotage/rapport/semaine.py`, `pilotage/rapport/lecture.py` |
-| V2 | 8.3 · 9.2 | 8.3 ← 8.2 ; 9.2 ← 9.1 | 8.3 `pilotage/hooks/cycle.py`, `regle-marqueur.md`, `noyau/cadrage.py` ; 9.2 `pilotage/rapport/page.py`, `pilotage/rapport/cli.py`, `lancer.py` |
-| V3 | 9.3 · 9.4 | 9.3 ← 9.2 ; 9.4 ← 9.2 ; 9.4 ← 8.3 | 9.3 `pilotage/sync/cycle.py` ; 9.4 `pilotage/serveur/routes.py`, `pilotage/web/app.js`, `pilotage/web/appli.css` (barre du haut) |
+| V1 | P1.1 ★ · P1.0 | P1.1 ← V0 ; P1.0 ← V0 | P1.1 `noyau/ids.py`, `noyau/schemas/memoire_{state,history,record,flag}.py`, `noyau/schemas/__init__.py`, `noyau/texte.py`, `tests/test_schemas_memoire.py`, `tests/test_ids.py`, `tests/test_texte*.py` ; P1.0 `chemins.py`, `memoire/__init__.py`, `mcp/__init__.py`, `tests/test_imports.py`, `tests/conftest.py`, `tests/test_chemins*.py`, `AGENTS.md` (couches) |
+| V2 | P1.2 ★ · P1.3 | P1.2 ← P1.1 ; P1.3 ← P1.1 ; P1.3 ← P1.0 | P1.2 `noyau/cadrage.py`, `noyau/memoire.py`, `tests/test_noyau_memoire.py`, `tests/test_cadrage*.py` ; P1.3 `memoire/stockage.py`, `tests/test_memoire_stockage.py` |
+| V3 | P1.4 · P1.5 ★ | P1.4 ← P1.2 ; P1.4 ← P1.3 ; P1.5 ← P1.3 | P1.4 `memoire/index.py`, `tests/test_memoire_index.py` ; P1.5 `memoire/sync_git.py`, `tests/test_memoire_sync.py` |
+| V4 | P1.6 | P1.6 ← P1.4 ; P1.6 ← P1.5 | `memoire/api.py`, `memoire/cli.py`, `lancer.py` (`memoire`, docstring C1), `README.md` (sous-commande), `tests/test_memoire_cli.py` |
+| V5 | P1.7 ★ | P1.7 ← P1.6 | `mcp/protocole.py`, `mcp/outils.py`, `mcp/cli.py`, `lancer.py` (`mcp`), `tests/test_mcp_stdio.py` |
+| V6 | P1.8 | P1.8 ← P1.7 | `skills/resume-context/SKILL.md`, `skills/handoff/SKILL.md`, `docs/memoire-mcp.md`, `README.md`, `AGENTS.md` (commandes) |
+| après run | P1.9 (humaine) | P1.9 ← P1.8 | création du dépôt privé `memoire-agents`, `depot_memoire` dans `config.json`, recette sur 2 agents ou plus |
 
-`v0.6.0` est tagué dès la fusion de 8.3 ; `v0.7.0` après 9.4.
+Stories :
+- **P1.0** squelette : accesseurs `chemins` (`memoire`, `index_memoire`, `depot_memoire`, `journal_mcp`, `verrou_memoire`, `nom_pc`), garde de `conftest.py` ; paquets vides `memoire`, `mcp` ; graphe des imports (positifs et négatifs : `mcp` sans `yaml`/`socket`/`http`/`urllib`, `memoire` sans `hooks`/`sync`/`serveur`).
+- **P1.1 ★** `texte.est_secret_probable`, identifiants (`valider_cle_projet`, `normaliser_cle_projet`, `valider_slug`) et 4 schémas fermés avec la preuve `{type, ref}` ; refus secrets, wikilinks, noms réservés Windows.
+- **P1.2 ★** `cadrer_memoire` (nonce 128 bits, neutralisation délimiteurs, homoglyphes, balises XML) et `noyau/memoire.py` (tokens, frontmatter, packing borné State > Records > History, flags en compte seul).
+- **P1.3** stockage : `state` atomique, `history` en ajout seul sous verrou local, `flags` en création exclusive, refus *fail-closed* avant écriture, re-filtrage à la lecture, garde de chemin.
+- **P1.4** index SQLite FTS5 `WAL`, réindexation incrémentale, diacritiques, reconstruction après corruption, accès concurrent.
+- **P1.5 ★** sync Git séquentielle : clone initial, `.gitattributes` (`merge=union`), `isPrivate` double *fail-closed*, `pull --rebase --autostash`, `rebase --abort` sur conflit, `add` limité, 3 essais sur `non-fast-forward` (dépôts nus sous `tmp_path`, `gh` doublé).
+- **P1.6** `api.py` (5 opérations) et CLI `lancer.py memoire init|context|search|state|history|flag|sync`.
+- **P1.7 ★** serveur MCP `stdio` stdlib : handshake, `tools/list`, `tools/call`, erreurs JSON-RPC, borne 256 Kio, journal d'erreurs, sous-processus réel dans les tests.
+- **P1.8** 2 skills portables (≤ 60 lignes, MCP puis repli CLI), `docs/memoire-mcp.md` (config des 5 agents, `records.base` Obsidian), README.
+
+`v0.8.0` est tagué après la fusion de P1.8 (V6).
 
 ## Journal
 
 Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · commit`. Étapes : `dev` (« lancé », puis « fini »), `second-avis`, `review`, `PR`, `fusion` (MERGED vérifié), `CI` (« rouge » si échec), `blocked`, `attente humaine`, `décision`, `report`, `clôture`, `ménage`.
 
-- 2026-11-14 18:47 · run · décision · cadrage du run (epics 8 et 9) ; autorisations de l'utilisateur du 2026-11-14 · —
-- 2026-11-14 19:03 · run · PR · préalable chore/etat-run-sprint7 ouverte · —
+- 2026-12-08 07:39 · run · décision · cadrage du Palier 1 (9 stories, 6 vagues, plafond 2, REVIEW.md, v0.7.0 en préalable) · —
+- 2026-12-08 07:58 · run · décision · relecture de la spec intégrée (R1 à R25 en précisions, D-P1-1 à D-P1-7 validées) ; P1.8 en V6, P1.5 ← P1.3 · —
