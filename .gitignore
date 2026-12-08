@@ -20,3 +20,7 @@ mesures-couts/
 
 # Rapports de la semaine (racine locale), jamais suivis
 /rapports/
+
+# Outillage local multi-agents (skills, agents), jamais suivi
+/.agents/
+/.codex/

@@ -214,12 +214,15 @@ def scanner(github, monkeypatch, vivante=lambda pid, cree: True):
 
 
 def test_scan_remplit_sessions_vivantes_et_valide_l_instantane(github, monkeypatch):
-    etat(SID)
-    etat(SID2)  # état sans fichier ~/.claude/sessions : pas dans l'instantané
+    etat(SID, pid=111)  # vivante par son fichier ~/.claude/sessions
+    # P0 : sans fichier ~/.claude/sessions (`-p`, autre agent) mais pid vivant : retenue
+    etat(SID2)
+    etat("0a1b2c3d-0000-4000-8000-0000000000aa", fin="2026-11-06T09:00:00Z")  # finie : écartée
+    etat("0a1b2c3d-0000-4000-8000-0000000000bb", pid=999)  # sans fichier, pid mort : écartée
     fichier_claude(111, SID)
     fichier_claude(222, "0a1b2c3d-0000-4000-8000-0000000000ff")  # session d'un projet inconnu
-    instantane, _ = scanner(github, monkeypatch)
-    assert instantane["projets"]["demo"]["sessions_vivantes"] == [SID]
+    instantane, _ = scanner(github, monkeypatch, vivante=lambda pid, cree: pid != 999)
+    assert instantane["projets"]["demo"]["sessions_vivantes"] == sorted([SID, SID2])
     schemas.valider("instantane", instantane)
 
 

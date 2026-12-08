@@ -86,10 +86,11 @@ def _scanner(racine: Path, pc: str) -> list[dict]:
     instantane = faits_gh.construire_instantane(inv, _executeur)
     claude, alertes_claude = sessions.vivantes_claude()
     etats, alertes_sessions = sessions.lire_etats(pc, claude=claude)
-    vivantes = set(claude.values())
     for nom, projet in instantane["projets"].items():
+        # `vivante` est calculé par `lire_etats` (fichier de Claude Code, sinon pid et heure de
+        # création) : une session `-p` ou d'un autre agent, sans fichier, y figure aussi.
         projet["sessions_vivantes"] = sorted(
-            {s["session"] for s in etats.get(nom, [])} & vivantes
+            {s["session"] for s in etats.get(nom, []) if s.get("vivante")}
         )
     schemas.valider("instantane", instantane)
     chemins.ecrire_atomique(chemins.instantanes() / f"{pc}.json", _json(instantane))
