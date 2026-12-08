@@ -140,7 +140,16 @@ def _executer(ns: argparse.Namespace) -> int:
     return 0
 
 
+def _sortie_utf8() -> None:
+    """Stdout redirigé sous Windows : cp1252 par défaut ; le JSON et les textes partent en UTF-8."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    except (AttributeError, ValueError, OSError):
+        pass
+
+
 def main(arguments: list[str]) -> int:
+    _sortie_utf8()
     try:
         ns = _parser().parse_args(arguments)
     except SystemExit as sortie:

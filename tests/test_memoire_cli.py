@@ -1,7 +1,12 @@
 """CLI `lancer.py memoire` et API métier de la mémoire (P1.6)."""
 
 import json
+import os
 import re
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -364,24 +369,58 @@ def test_id_en_collision_reessaye(monkeypatch):
     assert len(stockage.lire_history(PROJET).valeurs) == 2
 
 
-def test_verrou_tenu_donne_indisponible(monkeypatch):
-    def occupe(delai=0):
-        raise stockage.ErreurVerrou("verrou de la mémoire occupé")
+def test_verrou_tenu_donne_indisponible_et_code_1_rien_d_ecrit(capsys):
+    # Vrai verrou tenu (non réentrant) : l'écriture attend `DELAI_VERROU` (5 s) puis renonce.
+    with stockage.verrou():
+        with pytest.raises(api.Indisponible, match="verrou"):
+            api.state_update(LONG, tache="t", prochaine_action="a")
+        code, out, err = lancer_cli(
+            capsys, "history", LONG, "--agent", "humain", "--type", "jalon", "--titre", "t",
+            "--resume", "r", "--evidence", "note:x",
+        )
+    assert code == 1 and out == ""
+    assert err.startswith("memoire : verrou de la mémoire tenu") and err.count("\n") == 1
+    assert [f for f in fichiers_memoire() if not f.endswith(".lock")] == []
 
-    monkeypatch.setattr(stockage, "verrou", occupe)
-    with pytest.raises(api.Indisponible, match="verrou"):
-        api.state_update(LONG, tache="t", prochaine_action="a")
-    with pytest.raises(api.Indisponible):
-        api.context_pack(LONG)
+
+def test_index_sqlite_verrouille_donne_indisponible_et_code_1(capsys):
+    fiche("_global", "journal", "Journal", "mémoire")
+    assert lancer_cli(capsys, "search", "memoire")[0] == 0  # crée l'index
+    autre = sqlite3.connect(str(chemins.index_memoire()), isolation_level=None)
+    try:
+        autre.execute("BEGIN EXCLUSIVE")
+        with pytest.raises(api.Indisponible, match="index"):
+            api.search("memoire")
+        code, out, err = lancer_cli(capsys, "search", "memoire")
+    finally:
+        autre.close()
+    assert code == 1 and out == ""
+    assert err.startswith("memoire : index") and "Traceback" not in err
 
 
-def test_verrou_tenu_code_1_en_cli(monkeypatch, capsys):
-    def occupe(delai=0):
-        raise stockage.ErreurVerrou("verrou de la mémoire occupé")
+def test_context_omet_une_fiche_expiree():
+    fiche("_global", "vieille", "Vieille", "texte")
+    chemin = chemins.memoire() / "records" / "_global" / "vieille.md"
+    texte = chemin.read_text(encoding="utf-8")
+    chemin.write_text(
+        texte.replace("verified_at: '2026-12-01'", "verified_at: '2020-01-01'")
+        .replace("ttl_days: 3650", "ttl_days: 30"),
+        encoding="utf-8",
+    )
+    donnees = api.context_pack(LONG)
+    assert donnees["omis"] == {"expire": 1} and "Vieille" not in donnees["texte"]
 
-    monkeypatch.setattr(stockage, "verrou", occupe)
-    code, _, err = lancer_cli(capsys, "context", LONG)
-    assert code == 1 and err == "memoire : verrou de la mémoire occupé\n"
+
+def test_json_redirige_en_utf8_hors_cp1252(tmp_path):
+    fiche("_global", "fleche", "Flèche → 漢字", "mémoire")
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+    env["PYTHONUTF8"] = "0"
+    resultat = subprocess.run(
+        [sys.executable, "lancer.py", "memoire", "context", PROJET, "--json"],
+        cwd=Path(lancer.__file__).parent, env=env, capture_output=True, timeout=60,
+    )
+    assert resultat.returncode == 0, resultat.stderr.decode("utf-8", "replace")
+    assert "Flèche → 漢字" in json.loads(resultat.stdout.decode("utf-8"))["texte"]
 
 
 # --- search -----------------------------------------------------------------------------------

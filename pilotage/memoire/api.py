@@ -23,13 +23,15 @@ de `clientInfo.name` ; sans lui, `AGENT_DEFAUT` (`autre`). Les champs serveur (`
 
 Erreurs (toutes dérivées de `ErreurMemoire`) : `ArgumentInvalide` (projet, bornes, forme),
 `MutationRefusee` (schéma, secret, collision, lien : rien n'est écrit), `Indisponible` (verrou
-tenu, configuration ou disque). Aucun message ne recopie une valeur refusée.
+tenu, index SQLite verrouillé, configuration ou disque). Aucun message ne recopie une
+valeur refusée.
 
 Packing et recherche restent dans `noyau.memoire.empaqueter_contexte` et `index.chercher` ; nonce
 frais à chaque appel, même date du jour (`date.today()`) pour les deux.
 """
 
 import os
+import sqlite3
 from collections import Counter
 from datetime import UTC, date, datetime
 
@@ -82,6 +84,8 @@ def _lire[T](operation) -> T:
         raise ArgumentInvalide(str(exc)) from None
     except (chemins.ErreurConfiguration, OSError) as exc:
         raise Indisponible(f"mémoire inutilisable : {type(exc).__name__}") from None
+    except sqlite3.Error as exc:  # index verrouillé au-delà du délai, disque plein…
+        raise Indisponible(f"index de la mémoire indisponible : {type(exc).__name__}") from None
 
 
 def _ecrire(operation) -> None:
