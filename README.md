@@ -115,6 +115,20 @@ Le code (ce dépôt) et les données (le dépôt privé) sont deux dépôts sép
    (ou la variable d'environnement `BROWSER`, si elle est posée). Si rien ne s'ouvre, la page est
    quand même écrite à l'emplacement ci-dessus.
 
+7. **Mémoire des agents.**
+   ```powershell
+   uv run python lancer.py memoire init
+   uv run python lancer.py memoire state proprio/projet --agent claude-code --tache "..." --prochaine-action "..."
+   uv run python lancer.py memoire history proprio/projet --agent claude-code --type decision --titre "..." --resume "..." --evidence commit:abc1234
+   uv run python lancer.py memoire flag proprio/projet --agent claude-code --kind manque --detail "..." --evidence note:ref
+   uv run python lancer.py memoire context proprio/projet [--max-tokens 1500] [--json]
+   uv run python lancer.py memoire search "mémoire" [--projet proprio/projet] [--couche records] [--toutes-cles] [--json]
+   uv run python lancer.py memoire sync [--pull-seul]   # dépôt privé `depot_memoire`
+   ```
+   `--max-tokens` : de 400 à 4000. Une mutation qui porte un secret, ou une `history` sans
+   `--evidence`, est refusée (code non nul) avant toute écriture. Codes : 0 succès, 1 refus,
+   verrou ou conflit de synchronisation, 2 argument invalide.
+
 L'auteur publie le runtime vers un dépôt de configuration privé et le restaure sur chaque PC avec
 un script qui n'est pas dans ce dépôt. C'est sa façon de faire, pas la seule : voir
 `docs/installation.md`.
