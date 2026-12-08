@@ -486,6 +486,7 @@ def synchroniser(*, pull_seul: bool = False) -> Resultat:
         controler(clone, depot)
         cloner(clone, depot)
         resultat.clone = True
+    verifier_clone(clone)  # lecture seule : refus avant tout réseau (revérifié sous verrou)
     controler(clone, depot)
     resultat.tire = recuperer(clone)  # réseau : hors verrou
     with _sous_verrou():

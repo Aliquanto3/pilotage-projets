@@ -576,9 +576,13 @@ def test_rebase_en_cours_signale_sans_etre_abandonne(tmp_path, nu, gh):
     assert sync_git.git(["rebase", "origin/main"], m).returncode != 0
     poser(m, "state/p.json", '{"v": "résolu"}\n')  # résolution manuelle en cours
     avant = nb_commits(nu)
+    distant = g(["rev-parse", "refs/remotes/origin/main"], m)
+    gh.appels.clear()
     with pytest.raises(sync_git.ConflitSync, match="rebase en cours") as erreur:
         sync_git.synchroniser()
     assert "CONFLICT" not in str(erreur.value)
+    assert gh.appels == []  # refus avant isPrivate et avant tout fetch
+    assert g(["rev-parse", "refs/remotes/origin/main"], m) == distant
     assert (m / ".git" / "rebase-merge").is_dir()
     assert (m / "state" / "p.json").read_text(encoding="utf-8") == '{"v": "résolu"}\n'
     assert nb_commits(nu) == avant
