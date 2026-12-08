@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from pilotage import chemins
+from pilotage.noyau import ids
 
 
 def test_racine_locale_redirige_tout(racine_locale_isolee):
@@ -318,3 +319,46 @@ def test_joindre_sous_accepte_un_resolve_en_forme_etendue(tmp_path, monkeypatch)
 
     monkeypatch.setattr(Path, "resolve", etendu)
     assert chemins.joindre_sous(tmp_path, "h", "a.jsonl") == reel(tmp_path) / "h" / "a.jsonl"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+@pytest.mark.parametrize(
+    "reste",
+    [
+        "C:/base/.. /x.jsonl",
+        "C:/base/a./x",
+        "C:/base/a /x",
+        "GLOBALROOT/Device/HarddiskVolume1/x",
+        "Volume{00000000-0000-0000-0000-000000000000}/x",
+        "UNC/srv/partage/x",
+    ],
+)
+def test_sans_prefixe_etendu_garde_le_prefixe_si_le_sens_changerait(reste):
+    avec = Path(_ETENDU + reste.replace("/", chr(92)))
+    assert chemins.sans_prefixe_etendu(avec) == avec
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+@pytest.mark.parametrize(
+    "forme",
+    [
+        "{base}/.. /x.jsonl",
+        "{base}/a./x.jsonl",
+        "GLOBALROOT/Device/HarddiskVolume1/x.jsonl",
+        "Volume{{00000000-0000-0000-0000-000000000000}}/x.jsonl",
+        "UNC/srv/partage/x.jsonl",
+        "Z:/ailleurs/x.jsonl",
+    ],
+)
+def test_joindre_sous_refuse_un_resolve_etendu_hors_racine(tmp_path, monkeypatch, forme):
+    reel = Path.resolve
+    base = str(reel(tmp_path))
+
+    def etendu(self, *args, **kwargs):
+        if self.name.endswith(".jsonl"):
+            return Path(_ETENDU + forme.format(base=base).replace("/", chr(92)))
+        return reel(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", etendu)
+    with pytest.raises(ids.ErreurId, match="hors de sa racine"):
+        chemins.joindre_sous(tmp_path, "h", "a.jsonl")

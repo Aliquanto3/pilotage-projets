@@ -36,7 +36,7 @@ def chemin_sur(*segments: str) -> Path | None:
     racine = chemins.memoire()
     try:
         resolu = chemins.joindre_sous(racine, *segments)
-        lexical = Path(racine).resolve() / ids.joindre(*segments)
+        lexical = chemins.sans_prefixe_etendu(Path(racine).resolve()) / ids.joindre(*segments)
     except ids.ErreurId:
         return None
     if os.path.normcase(str(resolu)) != os.path.normcase(str(lexical)):
@@ -73,7 +73,7 @@ def lire_records(cle_projet: str) -> Lecture:
     `ErreurId` (dérivée de `ValueError`) si `cle_projet` n'est pas une clé de projet ou `_global`.
     """
     scope = ids.valider_cle_projet(cle_projet)
-    lexical = Path(chemins.memoire()).resolve() / "records" / scope
+    lexical = chemins.sans_prefixe_etendu(Path(chemins.memoire()).resolve()) / "records" / scope
     if not os.path.lexists(lexical):
         return Lecture([], 0)
     dossier = chemin_sur("records", scope)

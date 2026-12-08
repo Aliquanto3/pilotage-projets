@@ -348,10 +348,21 @@ def sans_prefixe_etendu(chemin: Path) -> Path:
 
     `Path.resolve()` rend parfois la forme étendue pour un fichier tenu ouvert par un autre
     processus, et la forme ordinaire sinon : sans normalisation, la comparaison à la racine échoue.
+    Ne retire le préfixe que d'un chemin à lettre de lecteur (`X:\...`) dont aucun composant ne
+    finit par un point ou une espace, et que la normalisation Win32 laisse intact ; sinon
+    (`GLOBALROOT`, `Volume{…}`, `UNC`, `a.`, `.. `) le préfixe reste et la comparaison à la racine
+    échoue (*fail-closed*).
     """
     texte = str(chemin)
-    if texte.startswith("\\\\?\\") and not texte.upper().startswith("\\\\?\\UNC\\"):
-        return Path(texte[4:])
+    if not texte.startswith("\\\\?\\"):
+        return chemin
+    reste = texte[4:]
+    lecteur = len(reste) >= 3 and reste[0].isascii() and reste[0].isalpha() and reste[1:3] == ":\\"
+    composants = reste[3:].split("\\") if lecteur else []
+    if any(c.endswith((".", " ")) for c in composants):
+        return chemin
+    if lecteur and os.path.abspath(reste) == reste:
+        return Path(reste)
     return chemin
 
 
