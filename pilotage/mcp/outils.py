@@ -15,7 +15,9 @@ Résultat (`appeler`) :
   cadré par nonce), ou une phrase fixe s'il est vide ; `content[1]` et `structuredContent`
   portent les métadonnées (tout sauf `texte` : identifiants, compteurs, booléens) ;
 - mutations : le résultat de l'API en JSON (`content[0]`) et en `structuredContent` ;
-- refus (`ErreurMemoire`, argument hors schéma) : `isError: true`, message sans valeur reçue ;
+- refus (`ErreurMemoire`, argument hors schéma) : `isError: true` ; toute chaîne libre reçue
+  (hors `enum`), ou segment de chemin d'au moins `_MIN_MASQUE` caractères, est remplacée dans le
+  message par `VALEUR_MASQUEE` : un message de la mémoire ne renvoie jamais la valeur reçue ;
   toute autre exception : `isError: true` générique, journalisée par type seul.
 
 `agent` est facultatif (D-P1-5) : par défaut, `agent_du_client(clientInfo.name)`.
@@ -30,6 +32,8 @@ from pilotage.noyau.schemas import _preuve, memoire_flag, memoire_history, memoi
 TEXTE_VIDE = "Aucune entrée de mémoire à rendre."
 ERREUR_GENERIQUE = "Erreur interne du serveur de mémoire."
 BORNE_MESSAGE = 500
+VALEUR_MASQUEE = "<valeur reçue>"
+_MIN_MASQUE = 3
 COUCHES = ("state", "history", "records", "flags")  # = `memoire.index.COUCHES` (testé)
 # Un client MCP est un agent : `humain` n'est jamais un défaut ni une valeur acceptée ici.
 AGENTS_MCP = tuple(sorted(_preuve.AGENTS - {"humain"}))
@@ -177,7 +181,11 @@ _DEFINITIONS: tuple[dict, ...] = (
                     _PREUVE, f"1 à {memoire_flag.MAX_PREUVES} preuves (obligatoire)."
                 ),
                 "agent": _AGENT,
-                "cible": _chaine("Record visé : `records/<scope>/<slug>`.", 200),
+                "cible": _chaine(
+                    "Record visé : `<scope>/<slug>` (`_global/<slug>` ou `<clé du projet>/<slug>`)"
+                    ", sans le préfixe `records/`.",
+                    200,
+                ),
             },
             ["projet", "kind", "detail", "evidence"],
         ),
@@ -244,7 +252,33 @@ def _texte(contenu: str) -> dict:
     return {"type": "text", "text": contenu}
 
 
-def _refus(message: str) -> dict:
+def _valeurs_recues(schema: dict, valeur: object) -> set[str]:
+    """Chaînes libres reçues (hors `enum`) et leurs segments `/`, d'au moins `_MIN_MASQUE`."""
+    if isinstance(valeur, str):
+        if "enum" in schema:
+            return set()
+        morceaux = {valeur, *valeur.split("/")}
+        return {m for m in morceaux if len(m) >= _MIN_MASQUE}
+    if isinstance(valeur, list) and "items" in schema:
+        return set().union(*(_valeurs_recues(schema["items"], e) for e in valeur))
+    if isinstance(valeur, dict):
+        proprietes = schema.get("properties", {})
+        return set().union(
+            *(_valeurs_recues(proprietes[c], v) for c, v in valeur.items() if c in proprietes)
+        )
+    return set()
+
+
+def _masquer(message: str, valeurs: set[str]) -> str:
+    """Remplace chaque valeur reçue (casse ignorée, la plus longue d'abord) par `VALEUR_MASQUEE`."""
+    if not valeurs:
+        return message
+    motif = "|".join(re.escape(v) for v in sorted(valeurs, key=len, reverse=True))
+    return re.sub(motif, VALEUR_MASQUEE, message, flags=re.IGNORECASE)
+
+
+def _refus(message: str, valeurs: set[str] = frozenset()) -> dict:
+    message = _masquer(message, valeurs)
     if _CHEMIN_ABSOLU.search(message) or "Traceback" in message:
         message = "refus (détail masqué)"
     return {"content": [_texte(message[:BORNE_MESSAGE])], "isError": True}
@@ -304,7 +338,7 @@ def appeler(
     try:
         return _appeler_api(api, nom, args)
     except api.ErreurMemoire as exc:
-        return _refus(str(exc))
+        return _refus(str(exc), _valeurs_recues(schema, arguments))
     except Exception as exc:  # noqa: BLE001 - journalisée par type seul, le serveur continue
         journaliser(type(exc).__name__)
         return _refus(ERREUR_GENERIQUE)

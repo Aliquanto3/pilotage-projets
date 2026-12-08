@@ -7,10 +7,12 @@ sortie ; une erreur interne n'est journalisée que par son type (`journaliser(no
 Méthodes : `initialize` (version de protocole renvoyée à l'identique si connue, sinon
 `VERSION_PAR_DEFAUT` ; `clientInfo.name` mémorisé pour le défaut de `agent`), `ping` (`{}`),
 `tools/list` (`cursor` ignoré, pas de `nextCursor`), `tools/call` (voir `outils`). Toute
-notification (message sans `id`) est sans réponse et sans effet, même si sa méthode est une
-requête : une écriture ne se fait jamais sans réponse. Un message de réponse d'un client
-(`result` ou `error`, sans `method`) est ignoré. L'ordre d'appel (`initialize` d'abord) n'est pas
-exigé : un client qui l'omet reçoit `agent` = `autre`.
+notification valide (message sans `id`) est sans réponse et sans effet, même si sa méthode est une
+requête : une écriture ne se fait jamais sans réponse. Un message sans `id` mais invalide
+(`jsonrpc`, `method` ou `params` hors forme) n'est pas une notification : il reçoit `-32600` à
+`id: null`, comme dans les exemples de la spécification JSON-RPC 2.0. Un message de réponse
+d'un client (`result` ou `error`, sans `method`) est ignoré. L'ordre d'appel
+(`initialize` d'abord) n'est pas exigé : un client qui l'omet reçoit `agent` = `autre`.
 
 Erreurs : `-32700` JSON ou UTF-8 invalide (à `id: null`) ; `-32600` objet non JSON-RPC, `jsonrpc`
 autre que `"2.0"`, `method` non chaîne, `id` ni chaîne ni entier (dont `null`), `params` non
@@ -183,10 +185,20 @@ def _purger(entree: BinaryIO) -> None:
             return
 
 
+def _ecrire(sortie: BinaryIO, reponse: bytes) -> bool:
+    """Écrit et vide ; `False` si la sortie est fermée (tube rompu, `EINVAL` sous Windows)."""
+    try:
+        sortie.write(reponse)
+        sortie.flush()
+    except (OSError, ValueError):  # ValueError : écriture sur un fichier fermé
+        return False
+    return True
+
+
 def servir(entree: BinaryIO, sortie: BinaryIO, session: Session) -> int:
     """Boucle ligne à ligne jusqu'à la fin de `entree` (code 0) ou une sortie fermée (code 0)."""
-    try:
-        while True:
+    while True:
+        try:
             ligne = entree.readline(TAILLE_MAX + 1)
             if not ligne:
                 return 0
@@ -197,8 +209,7 @@ def servir(entree: BinaryIO, sortie: BinaryIO, session: Session) -> int:
                 reponse = session.trop_gros()
             else:  # dernière ligne sans saut de ligne
                 reponse = session.traiter_ligne(ligne)
-            if reponse is not None:
-                sortie.write(reponse)
-                sortie.flush()
-    except (BrokenPipeError, ConnectionResetError):
-        return 0
+        except (BrokenPipeError, ConnectionResetError):
+            return 0
+        if reponse is not None and not _ecrire(sortie, reponse):
+            return 0
