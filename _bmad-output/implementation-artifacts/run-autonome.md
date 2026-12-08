@@ -48,18 +48,20 @@ Au plus 2 stories en développement à la fois, chacune dans son worktree.
 - Accesseurs `chemins.memoire()`, `chemins.index_memoire()`, `chemins.depot_memoire()` et variable `PILOTAGE_DEPOT_MEMOIRE` : posés par P1.0, signatures de la spec.
 - Couches `memoire` (`{noyau, chemins, memoire}` + `yaml`) et `mcp` (`{noyau, chemins, memoire, mcp}`, stdlib seule) : déclarées par P1.0 dans `tests/test_imports.py` et `AGENTS.md`.
 - Validateurs `memoire_state`, `memoire_history`, `memoire_record`, `memoire_flag` et preuve `{type, ref}` : posés par P1.1, consommés par P1.3 et suivantes.
-- `cadrer_memoire(blocs, nonce)`, `estimer_tokens`, `parser_frontmatter`, `empaqueter_contexte` : posés par P1.2, consommés par P1.4 et P1.6.
+- `cadrer_memoire(blocs, nonce)`, `estimer_tokens`, `parser_frontmatter`, `empaqueter_contexte` : posés par P1.2, consommés par P1.4 et P1.6. `empaqueter_contexte(..., aujourd_hui=)` reçoit des entrées déjà validées : records = frontmatter (`verified_at` en chaîne) + clé `corps`, déjà filtrés par l appelant au projet et à `_global` ; `max_tokens` hors [400, 4000] → `ValueError` ; `parser_frontmatter` lève `ErreurFrontmatter`. Appelants (P1.4, P1.6) : nonce frais `os.urandom(16).hex()` à chaque appel ; `omis` à résumer (compte par raison) avant de le renvoyer au client MCP.
 - `texte.est_secret_probable` (D-P1-1) : posé par P1.1, seul filtre de secrets de la mémoire.
 - Verrou `chemins.verrou_memoire()` : posé par P1.0, pris par P1.3 et P1.5.
+- Stockage `memoire/stockage.py` (P1.3) : `verrou()` non réentrant, pris par `sync` (P1.5) ; `sync` ignore les `*.tmp` de `state/` et `flags/` (écrits par `ecrire_atomique` et `creer_flag` hors verrou) ; lectures rendues en `Lecture(valeurs, omis)` ; erreurs `ErreurStockage`, `ErreurVerrou`, `ErreurCollision`, `ErreurLien` (lien ou jonction refusé même interne au clone).
+- Index (P1.4) : `index.chercher(requete, *, projet, toutes_cles, couche, inclure_flags, max_tokens)` → `{texte, tokens_estimes, resultats, omis: {raison: n}}`, `index.reindexer()` ; `records.lire_records(cle) -> Lecture` (appelé pour le projet puis `_global` par P1.6). P1.6 passe la même date du jour (`date.today()`) à `empaqueter_contexte` et à `chercher(aujourd_hui=…)`.
 - Signature de `memoire/api.py` (5 opérations, erreurs typées) : posée par P1.6, consommée par P1.7 et les skills.
 
 ## Brief
 
 - **Tâche du run** : livrer le Palier 1 de la spec, `v0.8.0`.
-- **Intention courante** : V0, relecture faite et intégrée ; reste la PR `chore/etat-run-p1` et la release `v0.7.0`.
+- **Intention courante** : V0 terminée (spec relue, #20 fusionnée, v0.7.0 publiée) ; V1, V2 et V3 fusionnées (P1.0 à P1.5) ; prochaine étape V4 (P1.6, Sonnet) après `/clear`.
 - **Plan des vagues restantes** : V0 à V6 ci-dessous.
 - **Artefacts utiles** : `noyau/ids.py`, `noyau/cadrage.py` (`neutraliser`, `preambule`), `noyau/texte.py` (`est_suspect`), `noyau/schemas/` (modèle d'un validateur), `sync/depot.py` (discipline `isPrivate`), `chemins.py` (`ecrire_atomique`, `options_sans_fenetre`), `lancer.py`, `tests/test_imports.py`.
-- **Pièges rencontrés** : (aucun pour l'instant)
+- **Pièges rencontrés** : le reviewer consigne sa revue dans la spec, sur la branche de story : la lui interdire dans le prompt (revue rendue dans le rapport, consignée par l orchestrateur dans `reprise/revue-<id>.md`). Pour P1.2 : `texte_libre` laisse passer les caractères Cf (U+202E, U+200B), `cadrer_memoire` doit les neutraliser. Suite complète en local pendant la vague (demandée à tort à P1.0) : > 30 min et un faux échec de concurrence ; ne plus la demander aux agents, la CI la joue. Test instable : `test_memoire_stockage.py::test_concurrence_ids_distincts_rien_perdu_ni_entrelace` (1 échec sur 3 en local). `file_prs.py` lancé juste après un push saute la PR (« aucun contrôle ») : attendre que le run de CI soit créé avant de le lancer.
 
 ## Préalable — V0
 
@@ -98,3 +100,59 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 
 - 2026-12-08 07:39 · run · décision · cadrage du Palier 1 (9 stories, 6 vagues, plafond 2, REVIEW.md, v0.7.0 en préalable) · —
 - 2026-12-08 07:58 · run · décision · relecture de la spec intégrée (R1 à R25 en précisions, D-P1-1 à D-P1-7 validées) ; P1.8 en V6, P1.5 ← P1.3 · —
+- 2026-12-08 08:13 · run · PR · chore/etat-run-p1 (#20), CI verte · —
+- 2026-12-08 08:13 · run · fusion · #20 MERGED · 8b07836
+- 2026-12-08 08:24 · run · CI · main verte sur 8b07836 · 8b07836
+- 2026-12-08 08:24 · run · décision · release v0.7.0 publiée (tag annoté), runtime publié dans le dépôt de configuration (PR fusionnée) ; V0 terminée · 8b07836
+- 2026-12-08 08:34 · P1.1 · dev · lancé (Opus, worktree pilotage-p1-1) · 8b07836
+- 2026-12-08 08:34 · P1.0 · dev · lancé (Sonnet, worktree pilotage-p1-0) · 8b07836
+- 2026-12-08 08:42 · P1.1 · dev · fini (932 tests ciblés verts ; tests/test_schemas.py touché hors liste, registre figé) · 41c48a0
+- 2026-12-08 08:42 · P1.1 · second-avis · lancé · 41c48a0
+- 2026-12-08 08:44 · P1.1 · second-avis · 0 high, 1 medium, 6 low (reprise/second-avis-p1-1.md) · 41c48a0
+- 2026-12-08 08:44 · P1.1 · review · lancée (Opus) · 41c48a0
+- 2026-12-08 08:47 · P1.1 · review · passe 1 : aucun Important, test d'alignement ajouté ; revue déplacée hors PR (reprise/revue-p1-1.md) · fb5155c
+- 2026-12-08 08:47 · P1.1 · PR · #21 ouverte, CI en attente · 5d749b5
+- 2026-12-08 08:54 · P1.0 · dev · fini (155 tests ciblés verts ; suite locale : 1 échec de concurrence test_scan_cli sous charge, vert seul) · 27a23bc
+- 2026-12-08 08:54 · P1.0 · second-avis · lancé · 27a23bc
+- 2026-12-08 08:55 · P1.0 · second-avis · 0 high, 1 medium, 3 low (reprise/second-avis-p1-0.md) · 27a23bc
+- 2026-12-08 08:55 · P1.0 · review · lancée (Opus) · 27a23bc
+- 2026-12-08 08:57 · P1.0 · review · passe 1 : 1 Important corrigé (memoire contenant la racine locale) ; passe 2 lancée · 92ea265
+- 2026-12-08 08:59 · P1.0 · review · passe 2 : aucun Important, prête après CI · 92ea265
+- 2026-12-08 08:59 · P1.0 · PR · #22 ouverte, CI en attente · 92ea265
+- 2026-12-08 09:11 · P1.1 · fusion · #21 MERGED · 2f4b3cf
+- 2026-12-08 09:11 · P1.0 · fusion · #22 MERGED · e46b8a7
+- 2026-12-08 09:11 · P1.2 · dev · lancé (Opus, worktree pilotage-p1-2) · e46b8a7
+- 2026-12-08 09:11 · P1.3 · dev · lancé (Sonnet, worktree pilotage-p1-3) · e46b8a7
+- 2026-12-08 09:15 · P1.3 · dev · fini (81 tests ciblés verts, 2 sautés : liens symboliques) · 3e19b6b
+- 2026-12-08 09:15 · P1.3 · second-avis · lancé · 3e19b6b
+- 2026-12-08 09:17 · P1.3 · second-avis · 0 high, 1 medium, 5 low (reprise/second-avis-p1-3.md) · 3e19b6b
+- 2026-12-08 09:17 · P1.3 · review · lancée (Opus) · 3e19b6b
+- 2026-12-08 09:19 · P1.2 · dev · fini (218 tests ciblés verts) · 7301660
+- 2026-12-08 09:19 · P1.2 · second-avis · lancé · 7301660
+- 2026-12-08 09:21 · P1.3 · review · passe 1 : 3 Important corrigés (jonction interne, annule, complexité O(n²)) ; passe 2 lancée · fe3d069
+- 2026-12-08 09:21 · run · CI · main verte après V1 (suite complète) · e46b8a7
+- 2026-12-08 09:22 · P1.2 · second-avis · 0 high, 0 medium, 2 low (reprise/second-avis-p1-2.md) · 7301660
+- 2026-12-08 09:22 · P1.2 · review · lancée (Opus) · 7301660
+- 2026-12-08 09:24 · P1.3 · review · passe 2 : aucun Important, 1 Nit corrigé · e052e92
+- 2026-12-08 09:25 · P1.2 · review · passe 1 : 1 Important corrigé (OverflowError sur verified_at extrême), 3 Nit corrigés ; passe 2 lancée · 2779453
+- 2026-12-08 09:27 · P1.2 · review · passe 2 : aucun Important, 1 Nit (docstring) · 3f003a5
+- 2026-12-08 09:37 · P1.2 · fusion · #24 MERGED · 0d751e8
+- 2026-12-08 09:38 · P1.3 · fusion · #23 MERGED · 134c395
+- 2026-12-08 09:38 · P1.4 · décision · FTS5 présent dans le sqlite3 local (3.53.1, ENABLE_FTS5) ; CI vérifiée par le test de P1.4 · 134c395
+- 2026-12-08 09:38 · P1.4 · dev · lancé (Sonnet, worktree pilotage-p1-4) · 134c395
+- 2026-12-08 09:38 · P1.5 · dev · lancé (Opus, worktree pilotage-p1-5) · 134c395
+- 2026-12-08 09:44 · P1.4 · dev · fini (85 tests ciblés verts, 1 sauté : lien symbolique) · 56fc096
+- 2026-12-08 09:44 · P1.4 · second-avis · lancé · 56fc096
+- 2026-12-08 09:46 · P1.4 · second-avis · 0 high, 1 medium, 4 low (reprise/second-avis-p1-4.md) · 56fc096
+- 2026-12-08 09:46 · P1.4 · review · lancée (Opus) · 56fc096
+- 2026-12-08 09:50 · P1.4 · review · passe 1 : 1 Important corrigé (correspondances au-delà de 50 sans trace), 2 Nit corrigés ; passe 2 lancée · 2d1b55d
+- 2026-12-08 09:50 · P1.5 · dev · fini (56 tests ciblés verts ; commit avant pull, contrairement à l'ordre de la spec) · 48e7fd6
+- 2026-12-08 09:50 · P1.5 · second-avis · lancé · 48e7fd6
+- 2026-12-08 09:51 · P1.4 · review · passe 2 : 1 Important corrigé (base ancienne non reconstruite) ; passe 3 lancée · 9011e9a
+- 2026-12-08 09:52 · P1.4 · review · passe 3 : aucun Important, prête · 9011e9a
+- 2026-12-08 09:54 · P1.5 · second-avis · 0 high, 0 medium, 7 low (reprise/second-avis-p1-5.md) · 48e7fd6
+- 2026-12-08 09:54 · P1.5 · review · lancée (Opus) · 48e7fd6
+- 2026-12-08 10:03 · P1.4 · fusion · #25 MERGED · 8241587
+- 2026-12-08 10:04 · P1.5 · review · passe 1 : 2 Important corrigés (verrou pendant le réseau, rebase en cours) ; passe 2 lancée · bd8e7d4
+- 2026-12-08 10:10 · P1.5 · review · passe 2 : aucun Important, 1 Nit corrigé · bdff113
+- 2026-12-08 19:22 · P1.5 · fusion · #26 MERGED · 170c045
