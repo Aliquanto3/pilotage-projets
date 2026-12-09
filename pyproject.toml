@@ -10,7 +10,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = []
 
 [dependency-groups]
-# PyYAML : outils (scan, sync, serveur) seulement, jamais hooks ni noyau.
+# PyYAML : outils (scan, sync, serveur, memoire) seulement, jamais hooks ni noyau.
 outils = [
     "pyyaml==6.0.3",
 ]

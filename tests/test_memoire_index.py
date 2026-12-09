@@ -511,7 +511,7 @@ def test_erreur_de_verrou_non_prise_pour_une_corruption(monkeypatch):
     index.reindexer()
     verrou = sqlite3.connect(chemins.index_memoire(), isolation_level=None)
     verrou.execute("BEGIN IMMEDIATE")
-    monkeypatch.setattr(index, "_ouvrir", lambda cible: _ouvrir_court(cible))
+    monkeypatch.setattr(index, "DELAI_VERROU_MS", 200)
     try:
         with pytest.raises(sqlite3.OperationalError, match="locked"):
             index.reindexer()
@@ -519,12 +519,6 @@ def test_erreur_de_verrou_non_prise_pour_une_corruption(monkeypatch):
         verrou.execute("ROLLBACK")
         verrou.close()
     assert index.reindexer()["inchanges"] == 1  # base intacte, jamais reconstruite
-
-
-def _ouvrir_court(cible):
-    conn = sqlite3.connect(str(cible), timeout=0.2, isolation_level=None)
-    conn.execute("PRAGMA busy_timeout=200")
-    return conn
 
 
 # --- Lecture des records pour P1.6 ----------------------------------------------------------

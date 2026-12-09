@@ -9,7 +9,7 @@ stable, à stabiliser, en pause, à relancer ou à classer. L'appli s'ouvre dans
 
 ## Statut
 
-Outil personnel de son auteur, en version 0.5.0, en développement. Il ne tourne que sous Windows
+Outil personnel de son auteur, en version 0.8.0, en développement. Il ne tourne que sous Windows
 et il est publié sans support : pas de garantie, et les issues ou demandes de fonctionnalité ne
 seront pas forcément traitées. Les commandes de ce fichier ont été vérifiées contre le code ; le
 parcours d'installation complet sur un PC neuf, avec un autre compte GitHub que celui de l'auteur,
@@ -115,8 +115,11 @@ Le code (ce dépôt) et les données (le dépôt privé) sont deux dépôts sép
    (ou la variable d'environnement `BROWSER`, si elle est posée). Si rien ne s'ouvre, la page est
    quand même écrite à l'emplacement ci-dessus.
 
-7. **Mémoire des agents.**
+7. **Mémoire des agents.** Sur un poste neuf, récupérez d'abord le dépôt privé, avant `init` et
+   toute écriture. Depuis le dépôt de développement, ajoutez le groupe de dépendances `outils` aux
+   commandes (option `--group` de `uv run`) pour disposer de PyYAML.
    ```powershell
+   uv run python lancer.py memoire sync --pull-seul   # poste neuf : clone le dépôt privé
    uv run python lancer.py memoire init
    uv run python lancer.py memoire state proprio/projet --agent claude-code --tache "..." --prochaine-action "..."
    uv run python lancer.py memoire history proprio/projet --agent claude-code --type decision --titre "..." --resume "..." --evidence commit:abc1234
@@ -194,7 +197,7 @@ Les erreurs des hooks vont dans `attente\journal\hooks-AAAA-MM.log` (événement
 ```powershell
 uv sync --all-groups
 uv run ruff check .
-uv run pytest -q --tb=short
+uv run --all-groups pytest -q --tb=short
 ```
 
 Les tests redirigent toutes leurs écritures sous un dossier temporaire (`PILOTAGE_RACINE_LOCALE`) :
