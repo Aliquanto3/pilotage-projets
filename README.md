@@ -124,11 +124,16 @@ Le code (ce dépôt) et les données (le dépôt privé) sont deux dépôts sép
    uv run python lancer.py memoire context proprio/projet [--max-tokens 1500] [--json]
    uv run python lancer.py memoire search "mémoire" [--projet proprio/projet] [--couche records] [--toutes-cles] [--json]
    uv run python lancer.py memoire sync [--pull-seul]   # dépôt privé `depot_memoire`
-   uv run --project <dépôt> --group outils --no-dev python lancer.py mcp   # serveur MCP stdio (5 outils memoire_*)
+   uv run --directory <dépôt> --group outils --no-dev python lancer.py mcp   # serveur MCP stdio (5 outils memoire_*)
    ```
    `--max-tokens` : de 400 à 4000. Une mutation qui porte un secret, ou une `history` sans
    `--evidence`, est refusée (code non nul) avant toute écriture. Codes : 0 succès, 1 refus,
    verrou ou conflit de synchronisation, 2 argument invalide.
+
+   Le serveur MCP (`lancer.py mcp`) expose les mêmes opérations aux agents (Claude Code,
+   Antigravity, Codex, OpenCode, Mistral Vibe). Configuration par client, sécurité et synchro :
+   `docs/memoire-mcp.md`. Skills portables de reprise et de relais : `skills/resume-context/` et
+   `skills/handoff/`.
 
 L'auteur publie le runtime vers un dépôt de configuration privé et le restaure sur chaque PC avec
 un script qui n'est pas dans ce dépôt. C'est sa façon de faire, pas la seule : voir
