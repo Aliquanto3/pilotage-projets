@@ -8,8 +8,10 @@ Signatures (mots-clés seuls après `projet` ; `projet` accepte `_global`, `<org
 `<org>--<nom>` ou `<nom>` seul avec `chemins.proprietaire_github()`) :
 - `context_pack(projet, *, max_tokens=1500) -> dict` (`memoire_context_pack`) :
   `{texte, tokens_estimes, inclus, omis: {raison: n}, flags_ouverts, tronque}` ;
-- `search(requete, *, projet=None, toutes_cles=False, couche=None, max_tokens=1200) -> dict`
-  (`memoire_search`) : `{texte, tokens_estimes, resultats, omis: {raison: n}}` ;
+- `search(requete, *, projet=None, toutes_cles=False, couche=None, inclure_flags=False,
+  max_tokens=1200) -> dict` (`memoire_search`) : `{texte, tokens_estimes, resultats,
+  omis: {raison: n}}` ; flags exclus par défaut, inclus avec `inclure_flags` ou `couche="flags"`,
+  et alors seulement dans `resultats`, jamais dans `texte` ;
 - `state_update(projet, *, tache, prochaine_action, agent=AGENT_DEFAUT, branche=None,
   blocages=None, fichiers_touches=None, sources_explorees=None, refs=None) -> dict`
   (`memoire_state_update`) : `{projet, ecrit: "state"}` ;
@@ -164,7 +166,8 @@ def context_pack(projet: str, *, max_tokens: int = MAX_TOKENS_CONTEXT_PACK) -> d
 
 def search(
     requete: str, *, projet: str | None = None, toutes_cles: bool = False,
-    couche: str | None = None, max_tokens: int = MAX_TOKENS_SEARCH,
+    couche: str | None = None, inclure_flags: bool = False,
+    max_tokens: int = MAX_TOKENS_SEARCH,
 ) -> dict:
     """Recherche plein texte ; portée : `projet` et `_global`, tous les scopes sur option."""
     if not isinstance(requete, str):
@@ -175,6 +178,7 @@ def search(
         try:
             return index.chercher(
                 requete, projet=cle, toutes_cles=toutes_cles, couche=couche,
+                inclure_flags=bool(inclure_flags) or couche == "flags",
                 max_tokens=max_tokens, aujourd_hui=date.today(),
             )
         except ValueError as exc:

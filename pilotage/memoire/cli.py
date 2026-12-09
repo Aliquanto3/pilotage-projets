@@ -45,7 +45,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("requete")
     p.add_argument("--projet")
     p.add_argument("--toutes-cles", action="store_true", help="tous les scopes (défaut : projet)")
-    p.add_argument("--couche", choices=["state", "history", "records"])
+    p.add_argument("--couche", choices=["state", "history", "records", "flags"])
+    p.add_argument(
+        "--inclure-flags", action="store_true",
+        help="ajoute les flags aux résultats (jamais au texte cadré)",
+    )
     p.add_argument("--max-tokens", type=int, default=api.MAX_TOKENS_SEARCH)
     p.add_argument("--json", action="store_true", dest="en_json")
 
@@ -112,7 +116,7 @@ def _executer(ns: argparse.Namespace) -> int:
             _lecture(
                 api.search(
                     ns.requete, projet=ns.projet, toutes_cles=ns.toutes_cles, couche=ns.couche,
-                    max_tokens=ns.max_tokens,
+                    inclure_flags=ns.inclure_flags, max_tokens=ns.max_tokens,
                 ),
                 ns.en_json,
             )

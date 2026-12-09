@@ -476,9 +476,50 @@ def test_search_json_portee_et_couche(capsys):
 
 def test_search_couche_inconnue_refusee_par_l_api_et_la_cli(capsys):
     with pytest.raises(api.ArgumentInvalide, match="couche"):
-        api.search("x", couche="flags")
-    code, _, err = lancer_cli(capsys, "search", "x", "--couche", "flags")
+        api.search("x", couche="bidon")
+    code, _, err = lancer_cli(capsys, "search", "x", "--couche", "bidon")
     assert code == 2 and "invalid choice" in err
+
+
+def _flag_girafe() -> str:
+    return api.flag(
+        LONG, kind="manque", detail="Documenter la girafe violette",
+        evidence=[{"type": "note", "ref": "revue"}],
+    )["id"]
+
+
+def test_search_flags_exclus_par_defaut_inclus_sur_option_jamais_dans_le_texte(capsys):
+    id_flag = _flag_girafe()
+    fiche(PROJET, "girafe", "Girafe", "une girafe dans la fiche")
+
+    def chercher(*options):
+        code, out, err = lancer_cli(
+            capsys, "search", "girafe", "--projet", LONG, "--json", *options
+        )
+        assert (code, err) == (0, "")
+        return json.loads(out)
+
+    defaut = chercher()
+    assert [r["doc_id"] for r in defaut["resultats"]] == [f"records/{PROJET}/girafe"]
+    inclus = chercher("--inclure-flags")
+    assert sorted(r["doc_id"] for r in inclus["resultats"]) == [
+        f"flags/{id_flag}", f"records/{PROJET}/girafe",
+    ]
+    assert "violette" not in inclus["texte"] and "Documenter" not in inclus["texte"]
+    seuls = chercher("--couche", "flags")
+    assert [r["doc_id"] for r in seuls["resultats"]] == [f"flags/{id_flag}"]
+    assert seuls["texte"].count("PILOTAGE-MEMOIRE-DEBUT") == 0
+    assert "violette" not in seuls["texte"]
+
+
+def test_search_couche_flags_cote_api_sans_option():
+    id_flag = _flag_girafe()
+    resultat = api.search("girafe", projet=LONG, couche="flags")
+    assert [r["doc_id"] for r in resultat["resultats"]] == [f"flags/{id_flag}"]
+    assert [r["doc_id"] for r in api.search("girafe", projet=LONG)["resultats"]] == []
+    assert [
+        r["doc_id"] for r in api.search("girafe", projet=LONG, inclure_flags=True)["resultats"]
+    ] == [f"flags/{id_flag}"]
 
 
 def test_search_requete_non_chaine_refusee():

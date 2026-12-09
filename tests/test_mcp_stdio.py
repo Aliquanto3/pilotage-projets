@@ -170,6 +170,33 @@ def test_deux_clients_stdio_state_history_puis_context_pack_et_injection():
         assert corps.count(cadrage.NEUTRALISE) == 2
 
 
+def test_search_couche_flags_en_sous_processus_resultats_sans_texte_libre():
+    """Audit P1 : `couche="flags"` aboutit ; le flag figure dans `resultats`, jamais dans le
+    texte cadré."""
+    reponses = lancer_serveur(
+        *initialisation("Claude Code"),
+        ligne(appel(1, "memoire_flag", {
+            "projet": LONG, "kind": "manque", "detail": "Documenter la girafe violette",
+            "evidence": [{"type": "note", "ref": "revue"}],
+        })),
+        ligne(appel(2, "memoire_search", {
+            "requete": "girafe", "projet": LONG, "couche": "flags",
+        })),
+        ligne(appel(3, "memoire_search", {"requete": "girafe", "projet": LONG})),
+    )
+    cree, avec_flags, sans_flags = (resultat(r) for r in reponses[1:])
+    id_flag = cree["structuredContent"]["id"]
+    assert avec_flags["isError"] is False
+    assert avec_flags["structuredContent"]["resultats"] == [
+        {"doc_id": f"flags/{id_flag}", "couche": "flags", "scope": PROJET,
+         "score": avec_flags["structuredContent"]["resultats"][0]["score"]},
+    ]
+    assert "girafe" not in avec_flags["content"][0]["text"]
+    assert "Documenter" not in avec_flags["content"][0]["text"]
+    assert sans_flags["isError"] is False
+    assert sans_flags["structuredContent"]["resultats"] == []  # défaut : flags exclus
+
+
 def test_sous_processus_robustesse_erreurs_lots_et_fin_de_flux():
     sorties = lancer_serveur(
         b"{pas du json\n",
