@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from pilotage import chemins
+from pilotage.noyau import ids
 
 
 def test_racine_locale_redirige_tout(racine_locale_isolee):
@@ -289,3 +290,75 @@ def test_rapports_par_defaut_hors_installation(sans_racine):
 def test_rapport_semaine_forme_refusee(semaine):
     with pytest.raises(ValueError):
         chemins.rapport_semaine(semaine)
+
+
+_ETENDU = chr(92) * 2 + "?" + chr(92)  # préfixe Windows des chemins étendus
+
+
+def test_sans_prefixe_etendu_ne_touche_pas_un_chemin_ordinaire():
+    ordinaire = Path("rel") / "x"
+    assert chemins.sans_prefixe_etendu(ordinaire) == ordinaire
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+def test_sans_prefixe_etendu_windows_exact():
+    # Cause de l'instabilité de P1.6 : `resolve()` rend `\?\C:\...` pour un fichier tenu ouvert.
+    avec = Path(_ETENDU + "C:/a/b.jsonl".replace("/", chr(92)))
+    assert str(chemins.sans_prefixe_etendu(avec)) == "C:/a/b.jsonl".replace("/", chr(92))
+    unc = Path(_ETENDU + "UNC/srv/partage/f".replace("/", chr(92)))
+    assert chemins.sans_prefixe_etendu(unc) == unc
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+def test_joindre_sous_accepte_un_resolve_en_forme_etendue(tmp_path, monkeypatch):
+    reel = Path.resolve
+
+    def etendu(self, *args, **kwargs):
+        resolu = reel(self, *args, **kwargs)
+        return Path(_ETENDU + str(resolu)) if self.name.endswith(".jsonl") else resolu
+
+    monkeypatch.setattr(Path, "resolve", etendu)
+    assert chemins.joindre_sous(tmp_path, "h", "a.jsonl") == reel(tmp_path) / "h" / "a.jsonl"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+@pytest.mark.parametrize(
+    "reste",
+    [
+        "C:/base/.. /x.jsonl",
+        "C:/base/a./x",
+        "C:/base/a /x",
+        "GLOBALROOT/Device/HarddiskVolume1/x",
+        "Volume{00000000-0000-0000-0000-000000000000}/x",
+        "UNC/srv/partage/x",
+    ],
+)
+def test_sans_prefixe_etendu_garde_le_prefixe_si_le_sens_changerait(reste):
+    avec = Path(_ETENDU + reste.replace("/", chr(92)))
+    assert chemins.sans_prefixe_etendu(avec) == avec
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+@pytest.mark.parametrize(
+    "forme",
+    [
+        "{base}/.. /x.jsonl",
+        "{base}/a./x.jsonl",
+        "GLOBALROOT/Device/HarddiskVolume1/x.jsonl",
+        "Volume{{00000000-0000-0000-0000-000000000000}}/x.jsonl",
+        "UNC/srv/partage/x.jsonl",
+        "Z:/ailleurs/x.jsonl",
+    ],
+)
+def test_joindre_sous_refuse_un_resolve_etendu_hors_racine(tmp_path, monkeypatch, forme):
+    reel = Path.resolve
+    base = str(reel(tmp_path))
+
+    def etendu(self, *args, **kwargs):
+        if self.name.endswith(".jsonl"):
+            return Path(_ETENDU + forme.format(base=base).replace("/", chr(92)))
+        return reel(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", etendu)
+    with pytest.raises(ids.ErreurId, match="hors de sa racine"):
+        chemins.joindre_sous(tmp_path, "h", "a.jsonl")

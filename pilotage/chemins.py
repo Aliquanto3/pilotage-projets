@@ -343,6 +343,29 @@ def verrou_memoire() -> Path:
     return racine_locale() / "memoire.lock"
 
 
+def sans_prefixe_etendu(chemin: Path) -> Path:
+    r"""Retire le préfixe `\\?\` d'un chemin Windows résolu (hors `\\?\UNC\`) ; sans effet ailleurs.
+
+    `Path.resolve()` rend parfois la forme étendue pour un fichier tenu ouvert par un autre
+    processus, et la forme ordinaire sinon : sans normalisation, la comparaison à la racine échoue.
+    Ne retire le préfixe que d'un chemin à lettre de lecteur (`X:\...`) dont aucun composant ne
+    finit par un point ou une espace, et que la normalisation Win32 laisse intact ; sinon
+    (`GLOBALROOT`, `Volume{…}`, `UNC`, `a.`, `.. `) le préfixe reste et la comparaison à la racine
+    échoue (*fail-closed*).
+    """
+    texte = str(chemin)
+    if not texte.startswith("\\\\?\\"):
+        return chemin
+    reste = texte[4:]
+    lecteur = len(reste) >= 3 and reste[0].isascii() and reste[0].isalpha() and reste[1:3] == ":\\"
+    composants = reste[3:].split("\\") if lecteur else []
+    if any(c.endswith((".", " ")) for c in composants):
+        return chemin
+    if lecteur and os.path.abspath(reste) == reste:
+        return Path(reste)
+    return chemin
+
+
 def joindre_sous(racine: Path | str, *segments: str) -> Path:
     """Joint des segments validés par le noyau sous `racine` ; refuse toute sortie de la racine.
 
@@ -350,8 +373,8 @@ def joindre_sous(racine: Path | str, *segments: str) -> Path:
     jonctions suivis) et doit rester sous la racine résolue. Lève `ErreurId` sinon.
     """
     relatif = ids.joindre(*segments)
-    base = Path(racine).resolve()
-    cible = (base / relatif).resolve()
+    base = sans_prefixe_etendu(Path(racine).resolve())
+    cible = sans_prefixe_etendu((base / relatif).resolve())
     if cible != base and base not in cible.parents:
         raise ids.ErreurId(f"chemin hors de sa racine : {relatif!r}")
     return cible

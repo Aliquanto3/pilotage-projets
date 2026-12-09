@@ -597,3 +597,17 @@ def test_acces_concurrent_sans_database_is_locked():
         assert int(sortie.strip()) >= 1
     assert index.reindexer()["illisibles"] == 0
     assert len(index.chercher("memoire", projet=PROJET, max_tokens=4000)["resultats"]) >= 5
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+def test_lire_records_racine_resolue_en_forme_etendue(monkeypatch):
+    # `resolve()` peut rendre `\?\C:\...` : la racine et la cible doivent être normalisées pareil.
+    _fiche(PROJET, "a", "Titre A", "corps A\n")
+    reel = Path.resolve
+
+    def etendu(self, *args, **kwargs):
+        resolu = reel(self, *args, **kwargs)
+        return Path(chr(92) * 2 + "?" + chr(92) + str(resolu))
+
+    monkeypatch.setattr(Path, "resolve", etendu)
+    assert [r["id"] for r in records.lire_records(PROJET).valeurs] == [f"{PROJET}/a"]
