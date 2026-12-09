@@ -135,12 +135,15 @@ def _passer_en_wal(conn: sqlite3.Connection) -> None:
             time.sleep(0.02 + random.random() * 0.05)
 
 
+DELAI_VERROU_MS = 5000  # attente d'un verrou SQLite ; abaissée par les tests
+
+
 def _ouvrir(cible: str | Path) -> sqlite3.Connection:
     if cible != ":memory:":
         Path(cible).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(cible), timeout=5.0, isolation_level=None)
+    conn = sqlite3.connect(str(cible), timeout=DELAI_VERROU_MS / 1000, isolation_level=None)
     try:
-        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute(f"PRAGMA busy_timeout={DELAI_VERROU_MS}")
         _passer_en_wal(conn)
         conn.execute("PRAGMA synchronous=NORMAL")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
