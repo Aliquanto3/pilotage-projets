@@ -58,15 +58,18 @@ Pour viser un record vu dans `inclus`, retirer `records/` au début.
 
 ## Lancement du serveur MCP
 
-Transport `stdio` (JSON-RPC 2.0, un message JSON par ligne), commande réelle, telle que documentée
-dans `pilotage/mcp/cli.py` :
+Transport `stdio` (JSON-RPC 2.0, un message JSON par ligne), commande à lancer depuis n'importe
+quel dossier :
 
 ```
-uv run --project <dépôt> --group outils --no-dev python lancer.py mcp
+uv run --directory <dépôt> --group outils --no-dev python lancer.py mcp
 ```
 
 `<dépôt>` est le dossier du clone de pilotage-projets (par défaut sa racine installée, voir
-`docs/installation.md`) ; remplacez le placeholder par le chemin de votre poste. Le serveur
+`docs/installation.md`) ; remplacez le placeholder par le chemin absolu de votre poste.
+`--directory` (et non `--project`) est nécessaire : un client MCP lance le serveur depuis son
+propre dossier de travail, et `--project` laisserait `python` chercher `lancer.py` dans ce
+dossier. Le serveur ne dépend pas ensuite du dossier courant. Le serveur
 n'écrit rien d'autre que du JSON-RPC sur sa sortie standard ; ses erreurs internes sont
 journalisées par type seul dans `attente/journal/mcp-AAAA-MM.log`. Il ne lance aucune commande et
 n'ouvre aucune connexion réseau.
@@ -80,7 +83,7 @@ en cas d'écart, la documentation du client fait foi.
 **Claude Code** : en ligne de commande, ou dans un `.mcp.json` à la racine d'un projet.
 
 ```
-claude mcp add --transport stdio pilotage-memoire -- uv run --project <dépôt> --group outils --no-dev python lancer.py mcp
+claude mcp add --transport stdio pilotage-memoire -- uv run --directory <dépôt> --group outils --no-dev python lancer.py mcp
 ```
 
 ```json
@@ -88,7 +91,7 @@ claude mcp add --transport stdio pilotage-memoire -- uv run --project <dépôt> 
   "mcpServers": {
     "pilotage-memoire": {
       "command": "uv",
-      "args": ["run", "--project", "<dépôt>", "--group", "outils", "--no-dev",
+      "args": ["run", "--directory", "<dépôt>", "--group", "outils", "--no-dev",
                "python", "lancer.py", "mcp"]
     }
   }
@@ -100,7 +103,7 @@ claude mcp add --transport stdio pilotage-memoire -- uv run --project <dépôt> 
 ```toml
 [mcp_servers.pilotage-memoire]
 command = "uv"
-args = ["run", "--project", "<dépôt>", "--group", "outils", "--no-dev", "python", "lancer.py", "mcp"]
+args = ["run", "--directory", "<dépôt>", "--group", "outils", "--no-dev", "python", "lancer.py", "mcp"]
 ```
 
 **OpenCode** : `opencode.json` (la commande y est une seule liste).
@@ -110,7 +113,7 @@ args = ["run", "--project", "<dépôt>", "--group", "outils", "--no-dev", "pytho
   "mcp": {
     "pilotage-memoire": {
       "type": "local",
-      "command": ["uv", "run", "--project", "<dépôt>", "--group", "outils", "--no-dev",
+      "command": ["uv", "run", "--directory", "<dépôt>", "--group", "outils", "--no-dev",
                   "python", "lancer.py", "mcp"],
       "enabled": true
     }
@@ -156,5 +159,6 @@ Lancez-la en quittant un PC puis en arrivant sur l'autre.
 Les fiches `records/` sont des fichiers Markdown à frontmatter YAML, sans `[[wikilinks]]`. Pour
 les parcourir dans Obsidian (Bases, plugin de base), créez dans le clone de la mémoire un fichier
 `records.base` à votre goût : une vue tableau filtrée sur le dossier `records/`, avec les
-propriétés du frontmatter comme colonnes. Le dépôt n'en fournit pas ; la liste `evidence`
-(objets) n'est pas éditable dans l'interface Propriétés d'Obsidian : éditez-la dans le fichier.
+propriétés du frontmatter comme colonnes. Le dépôt n'en fournit pas. La liste `evidence` est une
+liste d'objets, que l'interface Propriétés d'Obsidian n'édite a priori pas (à vérifier dans la
+doc d'Obsidian) : éditez-la dans le fichier.

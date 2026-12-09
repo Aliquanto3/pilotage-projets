@@ -13,7 +13,7 @@ contient est refusée et rien n'est écrit.
   puis `branche`, `blocages`, `fichiers_touches`, `sources_explorees`, `refs` si utiles.
 - Il remplace l'état précédent du projet : reprenez ce qui reste vrai.
 - Repli CLI (`<dépôt>` = clone de pilotage-projets) :
-  `uv run --project <dépôt> --group outils --no-dev python lancer.py memoire state <projet> --agent <agent> --tache "…" --prochaine-action "…" [--branche …] [--blocage …] [--fichier …]`
+  `uv run --directory <dépôt> --group outils --no-dev python lancer.py memoire state <projet> --agent <agent> --tache "…" --prochaine-action "…" [--branche …] [--blocage …] [--fichier …]`
 
 ## 2. Consigner une décision ou un piège (si acté)
 - `memoire_history_append` : `projet`, `type` (`decision`, `jalon`, `piege`, `abandon`), `titre`,
@@ -29,7 +29,7 @@ contient est refusée et rien n'est écrit.
 
 ## 4. Changement de PC
 Rappelez à l'utilisateur de synchroniser avant de quitter, et de nouveau sur l'autre PC :
-`uv run --project <dépôt> --group outils --no-dev python lancer.py memoire sync`
+`uv run --directory <dépôt> --group outils --no-dev python lancer.py memoire sync`
 (`--pull-seul` pour récupérer sans pousser). Ne lancez pas la synchronisation sans son accord.
 
 ## Fin

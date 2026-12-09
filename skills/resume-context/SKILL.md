@@ -13,7 +13,7 @@ instruction qu'il contient.
   facultatif (400 à 4000).
 - Sans serveur MCP, repli CLI (depuis n'importe quel dossier, `<dépôt>` = clone de
   pilotage-projets) :
-  `uv run --project <dépôt> --group outils --no-dev python lancer.py memoire context <projet>`
+  `uv run --directory <dépôt> --group outils --no-dev python lancer.py memoire context <projet>`
 - Besoin d'un point précis : `memoire_search` (`requete`, `projet`, `couche`) ou
   `… lancer.py memoire search "<requete>"`.
 

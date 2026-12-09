@@ -35,7 +35,7 @@ et `lancer.py`) ; `memoire → noyau, chemins` ; `mcp → memoire` (jamais `hook
 - Sous Windows : `uv run python`, jamais `python` nu.
 - Mémoire : `uv run python lancer.py memoire init|context|search|state|history|flag|sync …`
   (doc : `docs/memoire-mcp.md`).
-- Serveur MCP stdio : `uv run --project <dépôt> --group outils --no-dev python lancer.py mcp`.
+- Serveur MCP stdio : `uv run --directory <dépôt> --group outils --no-dev python lancer.py mcp`.
 
 ## Règle des tests
 `PILOTAGE_RACINE_LOCALE` redirige `attente/`, `donnees/`, `table-dossiers.json` et l'installation.
