@@ -324,8 +324,8 @@ def memoire() -> Path:
     (une fois résolu) : l'index et le verrou tomberaient dans le clone.
     """
     clone = _sous_racine("memoire", "memoire")
-    racine = racine_locale().resolve()
-    resolu = clone.resolve()
+    racine = resolu_normalise(racine_locale())
+    resolu = resolu_normalise(clone)
     if resolu == racine or resolu in racine.parents:
         raise ErreurConfiguration(
             f"'memoire' ({clone}) contient la racine locale : choisissez un dossier dédié"
@@ -364,6 +364,16 @@ def sans_prefixe_etendu(chemin: Path) -> Path:
     if lecteur and os.path.abspath(reste) == reste:
         return Path(reste)
     return chemin
+
+
+def resolu_normalise(chemin: Path | str) -> Path:
+    """`Path.resolve()` sans préfixe étendu `\\?\\` : forme comparable entre deux chemins."""
+    return sans_prefixe_etendu(Path(chemin).resolve())
+
+
+def meme_chemin(a: Path | str, b: Path | str) -> bool:
+    """Vrai si `a` et `b` désignent le même chemin une fois résolus et normalisés."""
+    return os.path.normcase(resolu_normalise(a)) == os.path.normcase(resolu_normalise(b))
 
 
 def joindre_sous(racine: Path | str, *segments: str) -> Path:

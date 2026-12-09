@@ -194,7 +194,7 @@ def verifier_racine(donnees: Path) -> None:
     Évite qu'une commande git agisse sur un dépôt parent qui contiendrait `donnees/`.
     """
     racine = git_ok(["rev-parse", "--show-toplevel"], donnees).strip()
-    if Path(racine).resolve() != donnees.resolve():
+    if not chemins.meme_chemin(racine, donnees):
         raise ErreurGit("donnees/ n'est pas la racine de son clone")
 
 

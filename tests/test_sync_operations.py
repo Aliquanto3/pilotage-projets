@@ -556,3 +556,31 @@ def test_raison_rejetee_par_un_lien_jamais_lue(distant, github, base, tmp_path):
         os.symlink(dehors, lien, target_is_directory=True)
     assert synchro(github) == 0
     assert alertes_operation() == []
+
+
+def test_verifier_racine_refuse_un_sous_dossier_du_depot(tmp_path):
+    from pilotage.sync import depot
+
+    depot.git_ok(["init", "--quiet", str(tmp_path / "parent")], tmp_path)
+    (tmp_path / "parent" / "sous").mkdir()
+    depot.verifier_racine(tmp_path / "parent")
+    with pytest.raises(depot.ErreurGit, match="racine de son clone"):
+        depot.verifier_racine(tmp_path / "parent" / "sous")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+def test_verifier_racine_tolere_la_forme_etendue(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from pilotage.sync import depot
+
+    depot.git_ok(["init", "--quiet", str(tmp_path / "d")], tmp_path)
+    (tmp_path / "d" / "x").mkdir()
+    reel = Path.resolve
+
+    def etendu(self, *args, **kwargs):  # seul `donnees` (écrit avec `..`) en forme étendue
+        resolu = reel(self, *args, **kwargs)
+        return Path(chr(92) * 2 + "?" + chr(92) + str(resolu)) if ".." in self.parts else resolu
+
+    monkeypatch.setattr(Path, "resolve", etendu)
+    depot.verifier_racine(tmp_path / "d" / "x" / "..")
