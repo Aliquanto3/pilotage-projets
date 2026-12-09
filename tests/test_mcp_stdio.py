@@ -278,6 +278,20 @@ def test_requete_invalide(session, message, attendu):
     assert reponse["id"] == (1 if isinstance(message, dict) else None)
 
 
+def test_params_null_vaut_objet_vide(session):
+    """Audit P1 : `"params": null` traité comme `{}`, comme `"arguments": null`."""
+    assert traiter(session, {"jsonrpc": "2.0", "id": 1, "method": "ping", "params": None}) == {
+        "jsonrpc": "2.0", "id": 1, "result": {},
+    }
+    reponse = traiter(session, {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": None})
+    assert resultat(reponse)["protocolVersion"] == "2025-03-26"
+    liste = traiter(session, {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": None})
+    assert len(resultat(liste)["tools"]) == 5
+    appel_ = traiter(session, {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": None})
+    assert appel_["error"]["code"] == -32602  # outil absent : `name` manque, pas -32600
+    assert traiter(session, {"jsonrpc": "2.0", "method": "ping", "params": None}) is None
+
+
 def test_notifications_et_reponses_de_client_sans_sortie(session):
     assert traiter(session, {"jsonrpc": "2.0", "method": "notifications/cancelled",
                              "params": {"requestId": 1}}) is None
