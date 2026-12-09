@@ -19,6 +19,8 @@ ARGS_MCP = ["run", "--directory", "<dépôt>", "--group", "outils", "--no-dev",
 DOC = RACINE / "docs" / "memoire-mcp.md"
 FICHIERS = [DOC, RACINE / "README.md", RACINE / "AGENTS.md",
             *(RACINE / "skills" / nom / "SKILL.md" for nom in SKILLS)]
+# Docstring de lancement du serveur : même commande, sans participer au décompte des options.
+LANCEURS = [*FICHIERS, RACINE / "pilotage" / "mcp" / "cli.py"]
 
 
 def _lire(chemin: Path) -> str:
@@ -40,11 +42,13 @@ def test_skill_conforme(nom):
     assert texte.index("memoire_") < texte.index(repli)
 
 
-@pytest.mark.parametrize("chemin", FICHIERS, ids=lambda c: c.name)
+@pytest.mark.parametrize("chemin", LANCEURS, ids=lambda c: c.name)
 def test_commande_de_lancement_unique(chemin):
     texte = _lire(chemin)
     assert '"--project"' not in texte
     for ligne in texte.splitlines():
+        if "uv run" in ligne:
+            assert "--project" not in ligne, ligne
         if "uv run" in ligne and ("lancer.py mcp" in ligne or "--group outils" in ligne):
             assert LANCEMENT in ligne, ligne
 

@@ -1,7 +1,7 @@
 """`lancer.py mcp` : serveur MCP de la mémoire sur `stdio` (P1.7, contrat C1).
 
 Lancement par un client MCP (D-P1-6) :
-`uv run --project <dépôt> --group outils --no-dev python lancer.py mcp`.
+`uv run --directory <dépôt> --group outils --no-dev python lancer.py mcp`.
 Lit `sys.stdin.buffer`, écrit `sys.stdout.buffer` (voir `protocole`) ; pendant le service,
 `sys.stdout` pointe sur `sys.stderr` : un `print` égaré ne peut pas corrompre le flux JSON-RPC.
 Les erreurs internes sont journalisées par leur type seul dans `chemins.journal_mcp(AAAA-MM)`.
