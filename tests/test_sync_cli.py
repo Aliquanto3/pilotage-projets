@@ -125,7 +125,7 @@ def gh(monkeypatch):
     etat_gh.reponses, etat_gh.appels, etat_gh.pendant = [], [], None
 
     def executeur(args, delai):
-        if args == ["repo", "view", depot.depot_attendu(), "--json", "isPrivate"]:
+        if args == ["repo", "view", f"github.com/{depot.depot_attendu()}", "--json", "isPrivate"]:
             etat_gh.appels.append(args)
             if etat_gh.pendant is not None:  # geste extérieur pendant le cycle (hook, M2)
                 etat_gh.pendant()
@@ -443,7 +443,9 @@ def test_depot_lu_dans_la_configuration_a_l_appel(monkeypatch):
 
 def test_controle_prive_interroge_gh_sur_le_depot_configure(distant, github, gh):
     assert synchro(github) == 0
-    assert gh.appels == [["repo", "view", "proprio-test/donnees-test", "--json", "isPrivate"]] * 2
+    assert gh.appels == [
+        ["repo", "view", "github.com/proprio-test/donnees-test", "--json", "isPrivate"]
+    ] * 2
 
 
 @pytest.mark.parametrize("valeur", [None, "", "sans-barre", "-x/depot", "proprio/-depot",
@@ -485,7 +487,9 @@ def test_config_modifiee_entre_controle_et_clone_clone_le_depot_controle(
     assert len(clones) == 1
     assert "https://github.com/proprio-test/donnees-test.git" in clones[0]
     assert not any("autre-donnees" in arg for a in appels_git for arg in a)
-    assert gh.appels[0] == ["repo", "view", "proprio-test/donnees-test", "--json", "isPrivate"]
+    assert gh.appels[0] == [
+        "repo", "view", "github.com/proprio-test/donnees-test", "--json", "isPrivate"
+    ]
 
 
 def test_origine_differente_du_depot_configure_refusee(distant, github, gh, monkeypatch):

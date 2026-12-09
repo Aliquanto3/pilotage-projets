@@ -10,7 +10,7 @@ séparé, désigné par `depot_donnees` (`config.json`). Source unique des consi
 - `pilotage/noyau/` : pur, bibliothèque standard sans E/S ni `subprocess`.
 - `pilotage/chemins.py` : seule source des chemins, et `ecrire_atomique` (`.tmp` puis `os.replace`).
 - `pilotage/hooks/` : un point d'entrée par événement, stdlib seule.
-- `pilotage/scan/`, `sync/`, `serveur/` : outils, seuls à pouvoir importer PyYAML.
+- `pilotage/scan/`, `sync/`, `serveur/` : outils, avec `memoire`, seuls à pouvoir importer PyYAML.
 - `pilotage/installation/` : fusion de `settings.json`.
 - `pilotage/rapport/` : rapport de la semaine ; `semaine.py` et `page.py` (HTML) purs, `lecture.py`
   seul à lire des fichiers et à lancer `git` (lecture de `donnees/`), `cli.py` écrit la page sous
@@ -30,15 +30,16 @@ et `lancer.py`) ; `memoire → noyau, chemins` ; `mcp → memoire` (jamais `hook
 ## Commandes
 - Installation des dépendances : `uv sync --all-groups`
 - Lint : `uv run ruff check .`
-- Tests : `uv run --all-groups pytest -q --tb=short` (sans `--all-groups`, `uv run` retire
-  PyYAML, du groupe `outils`, de l'environnement)
+- Tests : `uv run --all-groups pytest -q --tb=short` (PyYAML est dans le groupe `outils`, absent de
+  l'environnement si `uv sync` a été lancé sans lui ; `--all-groups` garantit sa présence)
 - Sous Windows : `uv run python`, jamais `python` nu.
 - Mémoire : `uv run python lancer.py memoire init|context|search|state|history|flag|sync …`
   (doc : `docs/memoire-mcp.md`).
 - Serveur MCP stdio : `uv run --directory <dépôt> --group outils --no-dev python lancer.py mcp`.
 
 ## Règle des tests
-`PILOTAGE_RACINE_LOCALE` redirige `attente/`, `donnees/`, `table-dossiers.json` et l'installation.
+`PILOTAGE_RACINE_LOCALE` redirige `attente/`, `donnees/`, `memoire/`, `memoire-index.sqlite`, `table-dossiers.json` et
+l'installation.
 La fixture autouse de `tests/conftest.py` la pose sous `tmp_path` : aucun test n'écrit dans
 `~/.claude/` ni dans `%LOCALAPPDATA%`.
 
@@ -51,8 +52,8 @@ Dépôt public : aucune donnée personnelle ni chemin utilisateur dans l'arbre s
 (`tests/test_publication.py`).
 
 ## Contrats partagés
-- **C1** `lancer.py` : `scan`, `sync`, `appli`, `installer-reglages`, `rapport` délèguent, par
-  import tardif, à `main(argv) -> int` de `pilotage/{scan,sync,serveur,installation,rapport}/cli.py`.
+- **C1** `lancer.py` : `scan`, `sync`, `appli`, `installer-reglages`, `rapport`, `memoire`, `mcp` délèguent, par
+  import tardif, à `main(argv) -> int` de `pilotage/{scan,sync,serveur,installation,rapport,memoire,mcp}/cli.py`.
   Une story ne modifie que son `cli.py`.
 - **C2** `pilotage/noyau/schemas/` : un module par validateur, qui expose `valider(objet) -> None`
   et lève `ErreurValidation` ; une ligne par validateur dans `REGISTRE` (`__init__.py`).

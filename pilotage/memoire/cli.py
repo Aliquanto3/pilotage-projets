@@ -34,7 +34,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     sous = parser.add_subparsers(dest="action", required=True)
 
-    sous.add_parser("init", help="crée les dossiers de la mémoire")
+    sous.add_parser("init", help="crée les dossiers de la mémoire et son .gitattributes")
 
     p = sous.add_parser("context", help="contexte borné d'un projet")
     p.add_argument("projet")
@@ -45,7 +45,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("requete")
     p.add_argument("--projet")
     p.add_argument("--toutes-cles", action="store_true", help="tous les scopes (défaut : projet)")
-    p.add_argument("--couche", choices=["state", "history", "records"])
+    p.add_argument("--couche", choices=["state", "history", "records", "flags"])
+    p.add_argument(
+        "--inclure-flags", action="store_true",
+        help="ajoute les flags aux résultats (jamais au texte cadré)",
+    )
     p.add_argument("--max-tokens", type=int, default=api.MAX_TOKENS_SEARCH)
     p.add_argument("--json", action="store_true", dest="en_json")
 
@@ -105,14 +109,18 @@ def _executer(ns: argparse.Namespace) -> int:
     match ns.action:
         case "init":
             crees = api.initialiser()
-            print("Mémoire initialisée : " + ", ".join(f"{d}/" for d in crees) + ".")
+            sync_git.initialiser_depot()  # ici, pas dans `api` : le serveur MCP reste sans git
+            print(
+                "Mémoire initialisée : " + ", ".join(f"{d}/" for d in crees)
+                + f", {sync_git.GITATTRIBUTES}."
+            )
         case "context":
             _lecture(api.context_pack(ns.projet, max_tokens=ns.max_tokens), ns.en_json)
         case "search":
             _lecture(
                 api.search(
                     ns.requete, projet=ns.projet, toutes_cles=ns.toutes_cles, couche=ns.couche,
-                    max_tokens=ns.max_tokens,
+                    inclure_flags=ns.inclure_flags, max_tokens=ns.max_tokens,
                 ),
                 ns.en_json,
             )
@@ -163,9 +171,15 @@ def main(arguments: list[str]) -> int:
         print(f"memoire : {exc}", file=sys.stderr)
         return 1
     except _ERREURS_SYNC as exc:
-        if ns.action != "sync":
+        if ns.action not in ("init", "sync"):
             raise
-        print(f"memoire sync : {exc}", file=sys.stderr)
+        if isinstance(exc, OSError):
+            detail = f"erreur disque : {type(exc).__name__}"
+        elif isinstance(exc, chemins.ErreurConfiguration):
+            detail = stockage.message_configuration(exc)
+        else:
+            detail = str(exc)
+        print(f"memoire {ns.action} : {detail}", file=sys.stderr)  # jamais de chemin brut
         return 1
     except ids.ErreurId as exc:  # filet : jamais de trace sur une entrée refusée
         print(f"memoire : argument invalide : {exc}", file=sys.stderr)

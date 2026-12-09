@@ -163,7 +163,9 @@ def _pause() -> float:
 def est_prive(depot: str) -> bool:
     """Vrai seulement si `gh` répond `{"isPrivate": true}` pour `depot` (échec fermé)."""
     try:
-        resultat = _executeur(["repo", "view", depot, "--json", "isPrivate"], DELAI_GH_S)
+        resultat = _executeur(
+            ["repo", "view", f"github.com/{depot}", "--json", "isPrivate"], DELAI_GH_S
+        )
     except Exception:  # noqa: BLE001 (toute erreur de la frontière vaut refus)
         return False
     if resultat is None or resultat.returncode != 0:
@@ -242,10 +244,55 @@ def _a_ref(clone: Path, ref: str) -> bool:
     return git(["rev-parse", "--verify", "--quiet", ref], clone).returncode == 0
 
 
+_DOSSIERS_INIT = frozenset({"state", "history", "flags", "records", "records/_global"})
+
+
+def _squelette_init(clone: Path) -> bool:
+    """Vrai si `clone` ne contient que ce que pose `memoire init` : dossiers vides et
+    `.gitattributes` aux seules lignes requises (rien à perdre en le supprimant)."""
+    def _illisible(exc: OSError) -> None:
+        raise exc  # dossier illisible : contenu inconnu, jamais qualifié de vide
+
+    try:
+        parcours = list(os.walk(clone, onerror=_illisible, followlinks=False))
+    except OSError:
+        return False
+    for dossier, sous, fichiers in parcours:
+        base = Path(dossier)
+        for nom in sous:
+            chemin = base / nom
+            if _est_lien(chemin) or chemin.relative_to(clone).as_posix() not in _DOSSIERS_INIT:
+                return False
+        for nom in fichiers:
+            chemin = base / nom
+            if base != clone or nom != GITATTRIBUTES or _est_lien(chemin):
+                return False
+            try:
+                lignes = chemin.read_text(encoding="utf-8").splitlines()
+            except (OSError, UnicodeDecodeError):
+                return False
+            if not {ligne.strip() for ligne in lignes} <= {"", *LIGNES_GITATTRIBUTES}:
+                return False
+    return True
+
+
 def cloner(clone: Path, depot: str) -> None:
-    """Clone de `depot` dans `clone` (absent ou vide), HEAD sur `main` (né ou à naître)."""
+    """Clone de `depot` dans `clone` (absent ou vide), HEAD sur `main` (né ou à naître).
+
+    Dossier non vide sans `.git` : refusé (jamais de fusion implicite), message selon son contenu.
+    """
     if clone.exists() and any(clone.iterdir()):
-        raise ErreurGit("le dossier mémoire existe sans être un clone git")
+        if _squelette_init(clone):
+            raise ErreurGit(
+                "le dossier mémoire existe sans être un clone git, mais ne contient que "
+                "l'arborescence vide de « memoire init » : supprimez-le, lancez « memoire sync » "
+                "(ou « memoire sync --pull-seul »), puis « memoire init »"
+            )
+        raise ErreurGit(
+            "le dossier mémoire existe sans être un clone git : déplacez son contenu hors du "
+            "dossier mémoire, lancez « memoire sync », puis remettez-le (sur un poste neuf, "
+            "« memoire sync » se lance avant « memoire init »)"
+        )
     clone.parent.mkdir(parents=True, exist_ok=True)
     git_ok(["clone", "--quiet", url_distant(depot), str(clone)], clone.parent)
     if _a_ref(clone, f"refs/remotes/origin/{BRANCHE}"):
@@ -316,7 +363,12 @@ def _ecrire_gitattributes(clone: Path) -> bool:
     chemin = clone / GITATTRIBUTES
     if _est_lien(chemin):
         raise LienRefuse(f"lien ou jonction refusé dans le clone mémoire : {GITATTRIBUTES}")
-    actuel = chemin.read_text(encoding="utf-8") if chemin.is_file() else ""
+    try:
+        actuel = chemin.read_text(encoding="utf-8") if chemin.is_file() else ""
+    except UnicodeDecodeError:
+        raise ErreurSync(
+            f"{GITATTRIBUTES} du clone mémoire illisible : encodage non UTF-8"
+        ) from None
     presentes = {ligne.strip() for ligne in actuel.splitlines()}
     manquantes = [ligne for ligne in LIGNES_GITATTRIBUTES if ligne not in presentes]
     if not manquantes:
@@ -405,31 +457,35 @@ def integrer(clone: Path) -> None:
     """Local, sous verrou : `git rebase --autostash origin/main` (après `recuperer`).
 
     Rebase en conflit : `rebase --abort`, puis `ConflitSync` (le clone reste sur ses commits).
-    Autostash réappliqué en conflit (git sort 0) : fichiers remis à `HEAD`, modifications
-    locales gardées dans le stash, puis `ConflitSync`.
+    Autostash réappliqué en conflit (git sort 0, ou non nul hors rebase selon la version) :
+    fichiers remis à `HEAD`, modifications locales gardées dans le stash, puis `ConflitSync`.
     """
     distant = f"refs/remotes/origin/{BRANCHE}"
     if not _a_ref(clone, "HEAD"):  # clone d'un dépôt vide qu'un autre PC a rempli depuis
         git_ok(["checkout", "--quiet", "-B", BRANCHE, distant], clone)
         return
     resultat = git(["rebase", "--quiet", "--autostash", distant], clone)
-    if resultat.returncode == 0:
-        conflits = _non_fusionnes(clone)
-        if conflits:
-            _remettre_a_head(clone, conflits)
-            git_ok(["reset", "--quiet"], clone)
-            raise ConflitSync(
-                "conflit entre les modifications locales et le dépôt mémoire : elles sont "
-                "gardées dans le stash git du clone (git stash list)"
-            )
-        return
-    if _rebase_en_cours(clone):
+    if resultat.returncode != 0 and _rebase_en_cours(clone):
         git_ok(["rebase", "--abort"], clone)
         raise ConflitSync(
             "conflit entre ce PC et le dépôt mémoire : rebase abandonné, commit local conservé, "
             "résolution manuelle nécessaire dans le clone"
         )
-    raise ErreurGit("git rebase a échoué : clone mémoire invalide")
+    try:
+        conflits = _non_fusionnes(clone)
+    except ErreurGit:
+        if resultat.returncode == 0:
+            raise
+        conflits = []
+    if conflits:
+        _remettre_a_head(clone, conflits)
+        git_ok(["reset", "--quiet"], clone)
+        raise ConflitSync(
+            "conflit entre les modifications locales et le dépôt mémoire : elles sont "
+            "gardées dans le stash git du clone (git stash list)"
+        )
+    if resultat.returncode != 0:
+        raise ErreurGit("git rebase a échoué : clone mémoire invalide")
 
 
 def a_pousser(clone: Path) -> bool:
@@ -467,14 +523,14 @@ def _depot() -> str:
     try:
         return chemins.depot_memoire()
     except chemins.ErreurConfiguration as exc:
-        raise ConfigurationMemoire(str(exc)) from None
+        raise ConfigurationMemoire(stockage.message_configuration(exc)) from None
 
 
 def _clone() -> Path:
     try:
         return chemins.memoire()
     except chemins.ErreurConfiguration as exc:
-        raise ConfigurationMemoire(str(exc)) from None
+        raise ConfigurationMemoire(stockage.message_configuration(exc)) from None
 
 
 def synchroniser(*, pull_seul: bool = False) -> Resultat:

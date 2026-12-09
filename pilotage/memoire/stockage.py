@@ -3,7 +3,8 @@
 Disposition sous `chemins.memoire()` :
 - `state/<cle_projet>.json` : un fichier par projet, écriture atomique, sous verrou ;
 - `history/<cle_projet>.jsonl` : ajout seul, une ligne JSON par entrée, sous verrou ;
-- `flags/<id>.json` : un fichier immuable par signalement, création exclusive (`os.link`) ;
+- `flags/<id>.json` : un fichier immuable par signalement, création exclusive sous verrou
+  (`os.link`, ou réservation `O_EXCL` puis `os.replace` sans lien physique possible) ;
 - `records/<scope>/<slug>.md` : fiches curées, jamais écrites ici (seulement leur existence).
 
 API publique (toute erreur : `ErreurStockage`, dérivée de `ValueError`) :
@@ -15,6 +16,9 @@ API publique (toute erreur : `ErreurStockage`, dérivée de `ValueError`) :
 - `lister_flags(projet=None) -> Lecture`, `creer_flag(objet) -> None` (`ErreurCollision` si l'id
   existe) ;
 - `record_existe("<scope>/<slug>") -> bool`.
+
+Échec disque à l'écriture : `ErreurIO`, dont le message ne porte que le type de l'exception
+(jamais le chemin absolu qu'une `OSError` recopie).
 
 Liens et jonctions sous `memoire()` (internes au clone compris) : refusés à l'écriture
 (`ErreurLien`), ignorés à la lecture (comptés dans `omis`, ou `record_existe` faux).
@@ -29,6 +33,7 @@ import contextlib
 import errno
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Iterator
@@ -66,6 +71,28 @@ class ErreurCollision(ErreurStockage):
     """L'identifiant existe déjà (flag ou entrée d'history)."""
 
 
+class ErreurIO(ErreurStockage):
+    """Écriture impossible sur disque ; message sans chemin (seulement le type de l'erreur)."""
+
+    def __init__(self, contexte: str, exc: BaseException) -> None:
+        super().__init__(f"{contexte} : écriture impossible : {type(exc).__name__}")
+
+
+# Chemin absolu entre parenthèses (`'memoire' (C:\\…) contient…`) : retiré des messages, y compris
+# s'il contient lui-même des parenthèses (`C:\\Program Files (x86)\\…`, un niveau).
+_CHEMIN_ENTRE_PARENTHESES = re.compile(r" ?\((?:[A-Za-z]:)?[\\/](?:[^()]|\([^()]*\))*\)")
+
+
+def message_configuration(exc: chemins.ErreurConfiguration) -> str:
+    """Message d'une `ErreurConfiguration` sans chemin absolu : `config.json` remplace le chemin
+    du fichier, un chemin entre parenthèses est retiré (les messages vont sur stderr ou au
+    client MCP)."""
+    texte = str(exc)
+    with contextlib.suppress(Exception):
+        texte = texte.replace(str(chemins.chemin_config()), chemins.NOM_CONFIG)
+    return _CHEMIN_ENTRE_PARENTHESES.sub("", texte)
+
+
 class Lecture(NamedTuple):
     valeurs: list[dict]
     omis: int
@@ -84,7 +111,9 @@ def _essayer_verrou(descripteur: int) -> bool:
     except OSError as exc:
         if exc.errno in _VERROU_OCCUPE:
             return False
-        raise ErreurStockage(f"verrou de la mémoire inutilisable : {exc}") from exc
+        raise ErreurStockage(
+            f"verrou de la mémoire inutilisable : {type(exc).__name__}"
+        ) from exc
     return True
 
 
@@ -108,7 +137,7 @@ def verrou(delai: float = DELAI_VERROU) -> Iterator[None]:
         chemin.parent.mkdir(parents=True, exist_ok=True)
         descripteur = os.open(chemin, os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0), 0o600)
     except OSError as exc:
-        raise ErreurVerrou(f"verrou de la mémoire inutilisable : {exc}") from exc
+        raise ErreurVerrou(f"verrou de la mémoire inutilisable : {type(exc).__name__}") from exc
     try:
         limite = time.monotonic() + delai
         while not _essayer_verrou(descripteur):
@@ -160,7 +189,7 @@ def _chemin(*segments: str) -> Path:
     except ids.ErreurId as exc:
         raise ErreurLien(str(exc)) from None
     except chemins.ErreurConfiguration as exc:
-        raise ErreurStockage(str(exc)) from None
+        raise ErreurStockage(message_configuration(exc)) from None
     if os.path.normcase(str(resolu)) != os.path.normcase(str(lexical)):
         raise ErreurLien(f"lien ou jonction refusé sous la mémoire : {'/'.join(segments)}")
     return lexical
@@ -214,19 +243,19 @@ def lire_state(cle: str) -> tuple[dict | None, int]:
 def ecrire_state(objet: dict) -> None:
     """Valide puis écrit `state/<projet>.json` de façon atomique, sous verrou."""
     _valider("memoire_state", objet)
-    chemin = _chemin("state", f"{objet['projet']}.json")
     contenu = json.dumps(objet, ensure_ascii=False, indent=2) + "\n"
     with verrou():
+        chemin = _chemin("state", f"{objet['projet']}.json")
         for essai in range(_ESSAIS_REMPLACEMENT):
             try:
                 chemins.ecrire_atomique(chemin, contenu)
                 return
             except PermissionError as exc:  # fichier tenu ouvert un instant (Windows)
                 if essai == _ESSAIS_REMPLACEMENT - 1:
-                    raise ErreurStockage(f"state : écriture impossible : {exc}") from exc
+                    raise ErreurIO("state", exc) from None
                 time.sleep(_PAUSE_REMPLACEMENT)
             except OSError as exc:
-                raise ErreurStockage(f"state : écriture impossible : {exc}") from exc
+                raise ErreurIO("state", exc) from None
 
 
 # --- History --------------------------------------------------------------------------------
@@ -287,9 +316,9 @@ def ajouter_history(objet: dict) -> None:
     """
     _valider("memoire_history", objet)
     cle = objet["projet"]
-    chemin = _chemin("history", f"{cle}.jsonl")
     ligne = (_ligne(objet) + "\n").encode("utf-8")
     with verrou():
+        chemin = _chemin("history", f"{cle}.jsonl")
         existantes = _ids_existants(chemin)
         if objet["id"] in existantes:
             raise ErreurCollision(f"history : id déjà présent : {objet['id']}")
@@ -315,7 +344,7 @@ def ajouter_history(objet: dict) -> None:
                 fichier.flush()
                 os.fsync(fichier.fileno())
         except OSError as exc:
-            raise ErreurStockage(f"history : écriture impossible : {exc}") from exc
+            raise ErreurIO("history", exc) from None
 
 
 # --- Records (existence seulement) ----------------------------------------------------------
@@ -344,35 +373,78 @@ def record_existe(ref: str) -> bool:
 # --- Flags ----------------------------------------------------------------------------------
 
 
-def creer_flag(objet: dict) -> None:
-    """Valide puis crée `flags/<id>.json` de façon exclusive ; `ErreurCollision` si l'id existe.
+def _remplacer(temporaire: Path, final: Path) -> None:
+    """`os.replace`, réessayé brièvement sur `PermissionError` (fichier ouvert un instant)."""
+    for essai in range(_ESSAIS_REMPLACEMENT):
+        try:
+            os.replace(temporaire, final)
+            return
+        except PermissionError:
+            if essai == _ESSAIS_REMPLACEMENT - 1:
+                raise
+            time.sleep(_PAUSE_REMPLACEMENT)
 
-    `cible` doit être un record existant, de scope `_global` ou du projet du flag.
+
+def _creer_exclusif(final: Path, contenu: str) -> None:
+    """Crée `final` avec `contenu`, sans jamais l'écraser ; `FileExistsError` s'il existe.
+
+    Repris de `serveur.mutations.creer` : temporaire écrit et synchronisé, publié par `os.link`.
+    Sans lien physique possible (WinError 5 en terminal cloisonné…), le nom est réservé par
+    `O_CREAT | O_EXCL` puis remplacé d'un coup par le temporaire ; la réservation est retirée
+    si le remplacement échoue. Le temporaire est toujours retiré.
     """
-    _valider("memoire_flag", objet)
-    cible = objet.get("cible")
-    if cible is not None:
-        scope, _ = _decouper_ref(cible)
-        if scope not in (ids.CLE_GLOBALE, objet["projet"]):
-            raise ErreurStockage(f"flag : cible d'un autre scope : {scope}")
-        if not record_existe(cible):
-            raise ErreurStockage(f"flag : cible inexistante : {cible}")
-    final = _chemin("flags", f"{objet['id']}.json")
     temporaire = final.with_name(f"{final.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
     try:
-        final.parent.mkdir(parents=True, exist_ok=True)
-        with open(temporaire, "w", encoding="utf-8", newline="") as fichier:
-            fichier.write(json.dumps(objet, ensure_ascii=False, indent=2) + "\n")
+        with open(temporaire, "x", encoding="utf-8", newline="") as fichier:
+            fichier.write(contenu)
             fichier.flush()
             os.fsync(fichier.fileno())
         try:
             os.link(temporaire, final)
+            return
+        except FileExistsError:
+            raise
+        except OSError:
+            pass  # liens physiques indisponibles : réservation exclusive ci-dessous
+        os.close(os.open(final, os.O_CREAT | os.O_EXCL | os.O_WRONLY))  # FileExistsError
+        try:
+            _remplacer(temporaire, final)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                final.unlink(missing_ok=True)  # la réservation, créée ici
+            raise
+    finally:
+        with contextlib.suppress(OSError):
+            temporaire.unlink(missing_ok=True)
+
+
+def creer_flag(objet: dict) -> None:
+    """Valide puis crée `flags/<id>.json` de façon exclusive ; `ErreurCollision` si l'id existe.
+
+    `cible` doit être un record existant, de scope `_global` ou du projet du flag. Contrôles et
+    création sous verrou : `memoire sync` (rebase) ne bouge pas l'arbre entre les deux.
+    """
+    _valider("memoire_flag", objet)
+    cible = objet.get("cible")
+    contenu = json.dumps(objet, ensure_ascii=False, indent=2) + "\n"
+    with verrou():
+        if cible is not None:
+            scope, _ = _decouper_ref(cible)
+            if scope not in (ids.CLE_GLOBALE, objet["projet"]):
+                raise ErreurStockage(f"flag : cible d'un autre scope : {scope}")
+            if not record_existe(cible):
+                raise ErreurStockage(f"flag : cible inexistante : {cible}")
+        final = _chemin("flags", f"{objet['id']}.json")
+        try:
+            final.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:  # `flags` est un fichier, disque plein…
+            raise ErreurIO("flag", exc) from None
+        try:
+            _creer_exclusif(final, contenu)
         except FileExistsError:
             raise ErreurCollision(f"flag : id déjà présent : {objet['id']}") from None
-    except OSError as exc:
-        raise ErreurStockage(f"flag : écriture impossible : {exc}") from exc
-    finally:
-        temporaire.unlink(missing_ok=True)
+        except OSError as exc:
+            raise ErreurIO("flag", exc) from None
 
 
 def lister_flags(projet: str | None = None) -> Lecture:

@@ -117,7 +117,7 @@ def gh(monkeypatch):
     etat.reponses, etat.appels, etat.pendant = [], [], None
 
     def executeur(args, delai):
-        assert args == ["repo", "view", DEPOT, "--json", "isPrivate"]
+        assert args == ["repo", "view", f"github.com/{DEPOT}", "--json", "isPrivate"]
         assert delai == sync_git.DELAI_GH_S
         etat.appels.append(args)
         if etat.pendant is not None:
@@ -437,6 +437,54 @@ def test_conflit_d_autostash_garde_les_modifications_dans_le_stash(tmp_path, nu,
     assert g(["diff", "--name-only", "--diff-filter=U"], m) == ""
     assert (m / "records" / "_global" / "r.md").read_text(encoding="utf-8") == "distant 2\n"
     assert "édition humaine" in g(["stash", "show", "-p"], m)
+
+
+def test_conflit_d_autostash_avec_code_non_nul_garde_le_stash(monkeypatch, tmp_path, nu, gh):
+    """Audit P1 : un Git récent sort en code non nul (hors rebase) quand l'autostash laisse des
+    marqueurs ; le conflit est reconnu quand même. Frontière `git` doublée : le vrai rebase
+    tourne, seul son code de sortie est forcé à 1."""
+    amorcer(tmp_path, nu)
+    sync_git.synchroniser()
+    autre = autre_clone(tmp_path, nu)
+    pousser_depuis(autre, "records/_global/r.md", "distant\n")
+    sync_git.synchroniser(pull_seul=True)
+    pousser_depuis(autre, "records/_global/r.md", "distant 2\n")
+    poser(clone(), "records/_global/r.md", "édition humaine\n")
+    vrai_git = sync_git.git
+    forces = []
+
+    def git_recent(args, cwd=None):
+        resultat = vrai_git(args, cwd)
+        if args[:3] == ["rebase", "--quiet", "--autostash"]:
+            forces.append(resultat.returncode)
+            return subprocess.CompletedProcess(resultat.args, 1, resultat.stdout, "")
+        return resultat
+
+    monkeypatch.setattr(sync_git, "git", git_recent)
+    with pytest.raises(sync_git.ConflitSync, match="stash"):
+        sync_git.synchroniser(pull_seul=True)
+    assert len(forces) == 1
+    m = clone()
+    assert g(["diff", "--name-only", "--diff-filter=U"], m) == ""
+    assert (m / "records" / "_global" / "r.md").read_text(encoding="utf-8") == "distant 2\n"
+    assert "édition humaine" in g(["stash", "show", "-p"], m)
+
+
+def test_rebase_en_echec_sans_conflit_reste_une_erreur_git(monkeypatch, tmp_path, nu, gh):
+    amorcer(tmp_path, nu)
+    sync_git.synchroniser()
+    autre = autre_clone(tmp_path, nu)
+    pousser_depuis(autre, "state/q.json", "{}\n")
+    vrai_git = sync_git.git
+
+    def git_en_echec(args, cwd=None):
+        if args[:3] == ["rebase", "--quiet", "--autostash"]:
+            return subprocess.CompletedProcess(args, 1, "", "fatal")
+        return vrai_git(args, cwd)
+
+    monkeypatch.setattr(sync_git, "git", git_en_echec)
+    with pytest.raises(sync_git.ErreurGit, match="git rebase a échoué : clone mémoire invalide"):
+        sync_git.synchroniser(pull_seul=True)
 
 
 def test_history_modifie_des_deux_cotes_fusionne_par_union(tmp_path, nu, gh):

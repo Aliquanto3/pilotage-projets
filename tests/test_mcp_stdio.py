@@ -170,6 +170,33 @@ def test_deux_clients_stdio_state_history_puis_context_pack_et_injection():
         assert corps.count(cadrage.NEUTRALISE) == 2
 
 
+def test_search_couche_flags_en_sous_processus_resultats_sans_texte_libre():
+    """Audit P1 : `couche="flags"` aboutit ; le flag figure dans `resultats`, jamais dans le
+    texte cadré."""
+    reponses = lancer_serveur(
+        *initialisation("Claude Code"),
+        ligne(appel(1, "memoire_flag", {
+            "projet": LONG, "kind": "manque", "detail": "Documenter la girafe violette",
+            "evidence": [{"type": "note", "ref": "revue"}],
+        })),
+        ligne(appel(2, "memoire_search", {
+            "requete": "girafe", "projet": LONG, "couche": "flags",
+        })),
+        ligne(appel(3, "memoire_search", {"requete": "girafe", "projet": LONG})),
+    )
+    cree, avec_flags, sans_flags = (resultat(r) for r in reponses[1:])
+    id_flag = cree["structuredContent"]["id"]
+    assert avec_flags["isError"] is False
+    assert avec_flags["structuredContent"]["resultats"] == [
+        {"doc_id": f"flags/{id_flag}", "couche": "flags", "scope": PROJET,
+         "score": avec_flags["structuredContent"]["resultats"][0]["score"]},
+    ]
+    assert "girafe" not in avec_flags["content"][0]["text"]
+    assert "Documenter" not in avec_flags["content"][0]["text"]
+    assert sans_flags["isError"] is False
+    assert sans_flags["structuredContent"]["resultats"] == []  # défaut : flags exclus
+
+
 def test_sous_processus_robustesse_erreurs_lots_et_fin_de_flux():
     sorties = lancer_serveur(
         b"{pas du json\n",
@@ -249,6 +276,20 @@ def test_requete_invalide(session, message, attendu):
     reponse = traiter(session, message)
     assert reponse["error"] == {"code": -32600, "message": attendu}
     assert reponse["id"] == (1 if isinstance(message, dict) else None)
+
+
+def test_params_null_vaut_objet_vide(session):
+    """Audit P1 : `"params": null` traité comme `{}`, comme `"arguments": null`."""
+    assert traiter(session, {"jsonrpc": "2.0", "id": 1, "method": "ping", "params": None}) == {
+        "jsonrpc": "2.0", "id": 1, "result": {},
+    }
+    reponse = traiter(session, {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": None})
+    assert resultat(reponse)["protocolVersion"] == "2025-03-26"
+    liste = traiter(session, {"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": None})
+    assert len(resultat(liste)["tools"]) == 5
+    appel_ = traiter(session, {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": None})
+    assert appel_["error"]["code"] == -32602  # outil absent : `name` manque, pas -32600
+    assert traiter(session, {"jsonrpc": "2.0", "method": "ping", "params": None}) is None
 
 
 def test_notifications_et_reponses_de_client_sans_sortie(session):

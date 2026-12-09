@@ -16,9 +16,10 @@ d'un client (`result` ou `error`, sans `method`) est ignoré. L'ordre d'appel
 
 Erreurs : `-32700` JSON ou UTF-8 invalide (à `id: null`) ; `-32600` objet non JSON-RPC, `jsonrpc`
 autre que `"2.0"`, `method` non chaîne, `id` ni chaîne ni entier (dont `null`), `params` non
-objet, lot vide, `initialize` dans un lot, message de plus de `TAILLE_MAX` octets ; `-32601`
-méthode inconnue ; `-32602` outil inconnu ou `arguments` non objet (D-P1-3, `null` vaut `{}`) ;
-`-32603` exception inattendue hors outil. Un refus métier est un résultat `isError: true`.
+objet (`null` vaut `{}`), lot vide, `initialize` dans un lot, message de plus de `TAILLE_MAX`
+octets ; `-32601` méthode inconnue ; `-32602` outil inconnu ou `arguments` non objet (D-P1-3,
+`null` vaut `{}`) ; `-32603` exception inattendue hors outil.
+Un refus métier est un résultat `isError: true`.
 Lots (D-P1-2) : un tableau de messages ; réponses aux seules requêtes, dans l'ordre ; aucune
 sortie si le lot ne contient que des notifications.
 """
@@ -129,7 +130,9 @@ class Session:
             return _erreur(id_reponse, REQUETE_INVALIDE, "Requête invalide : method attendue")
         if a_id and not _id_valide(id_):
             return _erreur(None, REQUETE_INVALIDE, "Requête invalide : id chaîne ou entier attendu")
-        params = message.get("params", {})
+        params = message.get("params")
+        if params is None:  # absent ou `null` : `{}` (comme `arguments` de `tools/call`)
+            params = {}
         if not isinstance(params, dict):
             return _erreur(id_reponse, REQUETE_INVALIDE, "Requête invalide : params objet attendu")
         if not a_id:

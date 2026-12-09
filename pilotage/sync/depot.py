@@ -152,7 +152,9 @@ def est_prive(attendu: str | None = None) -> bool:
     """Vrai seulement si `gh` répond `{"isPrivate": true}` pour le dépôt (échec fermé)."""
     depot = attendu or depot_attendu()
     try:
-        resultat = _executeur(["repo", "view", depot, "--json", "isPrivate"], DELAI_GH_S)
+        resultat = _executeur(
+            ["repo", "view", f"github.com/{depot}", "--json", "isPrivate"], DELAI_GH_S
+        )
     except faits_gh.ErreurGh:
         return False
     if resultat.returncode != 0:

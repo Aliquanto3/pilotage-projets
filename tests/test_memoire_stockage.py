@@ -1,6 +1,7 @@
 """Stockage de la mémoire (P1.3) : state atomique, history en ajout seul, flags exclusifs."""
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -537,3 +538,80 @@ def test_verrou_non_ouvrable_leve_erreur_verrou():
     chemin.mkdir()
     with pytest.raises(ErreurVerrou, match="inutilisable"), stockage.verrou(delai=0.2):
         pass
+
+
+# --- Audit P1 : création exclusive sans lien physique, verrou, erreurs disque -----------------
+
+_CHEMIN_ABSOLU = r"[A-Za-z]:[\\/]|(?<![\w.])/(?:home|tmp|Users|var|private)/"
+
+
+def _sans_lien_physique(monkeypatch) -> list:
+    """`os.link` refusé (WinError 5 en terminal cloisonné) : frontière stdlib doublée."""
+    appels = []
+
+    def refuse(source, cible):
+        appels.append(Path(cible).name)
+        raise PermissionError(13, "Accès refusé", str(cible))
+
+    monkeypatch.setattr(stockage.os, "link", refuse)
+    return appels
+
+
+def test_flag_repli_sans_lien_physique_cree_le_fichier_sans_tmp(monkeypatch):
+    appels = _sans_lien_physique(monkeypatch)
+    stockage.creer_flag(_flag(1, detail="premier"))
+    assert appels == [f"{_id(1)}.json"]
+    assert _fichiers() == [f"flags/{_id(1)}.json"]
+    assert stockage.lister_flags().valeurs[0]["detail"] == "premier"
+    assert json.loads(
+        (chemins.memoire() / "flags" / f"{_id(1)}.json").read_text(encoding="utf-8")
+    ) == _flag(1, detail="premier")
+
+
+def test_flag_repli_sans_lien_physique_collision_et_fichier_intact(monkeypatch):
+    stockage.creer_flag(_flag(1, detail="premier"))
+    _sans_lien_physique(monkeypatch)
+    with pytest.raises(ErreurCollision, match=f"flag : id déjà présent : {_id(1)}"):
+        stockage.creer_flag(_flag(1, detail="second"))
+    assert stockage.lister_flags().valeurs[0]["detail"] == "premier"
+    assert _fichiers() == [f"flags/{_id(1)}.json"]  # ni .tmp ni réservation
+
+
+def test_flag_repli_remplacement_impossible_retire_la_reservation(monkeypatch):
+    _sans_lien_physique(monkeypatch)
+
+    def echoue(source, cible):
+        raise OSError(28, "Plus de place", str(cible))
+
+    monkeypatch.setattr(stockage.os, "replace", echoue)
+    with pytest.raises(stockage.ErreurIO) as erreur:
+        stockage.creer_flag(_flag(1))
+    assert str(erreur.value) == "flag : écriture impossible : OSError"
+    assert _fichiers() == []  # ni la réservation vide, ni le temporaire
+
+
+def test_flag_sous_verrou_rien_ecrit_si_le_verrou_est_tenu():
+    _record(PROJET, "fiche")
+    with stockage.verrou(), pytest.raises(ErreurVerrou):
+        stockage.creer_flag(_flag(1, cible=f"{PROJET}/fiche"))
+    assert _fichiers() == [f"records/{PROJET}/fiche.md"]
+
+
+def test_erreurs_disque_typees_sans_chemin():
+    racine = chemins.memoire()
+    (racine / "state" / f"{PROJET}.json").mkdir(parents=True)  # un dossier à la place
+    (racine / "history" / f"{PROJET}.jsonl").mkdir(parents=True)
+    (racine / "flags").parent.mkdir(parents=True, exist_ok=True)
+    (racine / "flags").write_text("pas un dossier", encoding="utf-8")
+    for ecrire, objet, prefixe in (
+        (stockage.ecrire_state, _state(), "state"),
+        (stockage.ajouter_history, _hist(1), "history"),
+        (stockage.creer_flag, _flag(1), "flag"),
+    ):
+        with pytest.raises(stockage.ErreurIO) as erreur:
+            ecrire(objet)
+        message = str(erreur.value)
+        assert message.startswith(f"{prefixe} : écriture impossible : ")
+        assert message.rsplit(" : ", 1)[1].isidentifier()  # seulement le type de l'erreur
+        assert not re.search(_CHEMIN_ABSOLU, message)
+        assert isinstance(erreur.value, ErreurStockage)

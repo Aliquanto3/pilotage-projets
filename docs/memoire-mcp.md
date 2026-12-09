@@ -17,11 +17,11 @@ Elle s'utilise de deux façons équivalentes : la CLI `lancer.py memoire …` et
 | Outil MCP | CLI | Effet |
 |---|---|---|
 | `memoire_context_pack` | `memoire context <projet> [--max-tokens N] [--json]` | contexte borné d'un projet |
-| `memoire_search` | `memoire search <requete> [--projet P] [--toutes-cles] [--couche C] [--max-tokens N] [--json]` | recherche plein texte |
+| `memoire_search` | `memoire search <requete> [--projet P] [--toutes-cles] [--couche C] [--inclure-flags] [--max-tokens N] [--json]` | recherche plein texte |
 | `memoire_state_update` | `memoire state <projet> --agent A --tache T --prochaine-action P [--branche B] [--blocage X]… [--fichier F]… [--source S]… [--ref type:ref]…` | remplace l'état du projet |
 | `memoire_history_append` | `memoire history <projet> --agent A --type T --titre X --resume R --evidence type:ref… [--raison R] [--annule ID]` | ajoute une entrée d'historique |
 | `memoire_flag` | `memoire flag <projet> --agent A --kind K --detail D --evidence type:ref… [--cible scope/slug]` | signale un manque, une péremption… |
-| (aucun) | `memoire init` | crée `state/`, `history/`, `records/_global/`, `flags/` |
+| (aucun) | `memoire init` | crée `state/`, `history/`, `records/_global/`, `flags/` et `.gitattributes` (sur un poste neuf, lancer d'abord `memoire sync --pull-seul`) |
 | (aucun) | `memoire sync [--pull-seul]` | synchronise avec le dépôt privé |
 
 Détails, d'après les schémas d'entrée des outils :
@@ -29,8 +29,9 @@ Détails, d'après les schémas d'entrée des outils :
 - `projet` : `<org>/<nom>`, `<org>--<nom>`, `<nom>` seul ou `_global`.
 - `memoire_context_pack` : `projet` obligatoire ; `max_tokens` de 400 à 4000.
 - `memoire_search` : `requete` obligatoire (16 mots au plus) ; `projet`, `toutes_cles`
-  (booléen ; CLI `--toutes-cles`), `couche` (`state`, `history`, `records`, `flags` côté MCP ; la
-  CLI accepte `state`, `history`, `records`), `max_tokens`.
+  (booléen ; CLI `--toutes-cles`), `couche` (`state`, `history`, `records`, `flags`), `max_tokens`.
+  Les signalements sont exclus par défaut ; avec `couche` à `flags` (ou, en CLI, `--inclure-flags`)
+  ils figurent seulement dans `resultats`, jamais dans le texte cadré.
 - `memoire_state_update` : `projet`, `tache`, `prochaine_action` obligatoires ; `agent`, `branche`,
   `blocages`, `fichiers_touches`, `sources_explorees`, `refs` facultatifs.
 - `memoire_history_append` : `projet`, `type` (`decision`, `jalon`, `piege`, `abandon`), `titre`,
@@ -41,7 +42,7 @@ Détails, d'après les schémas d'entrée des outils :
   `pr`, `issue`, `url`, `test` ou `note`. En CLI, elle s'écrit `type:ref`
   (`commit:abc1234`, `fichier:pilotage/x.py#L3`).
 - `agent` : `claude-code`, `antigravity`, `mistral-vibe`, `codex`, `opencode` ou `autre`. Côté
-  MCP il est facultatif (déduit du nom du client) ; côté CLI `--agent` est obligatoire.
+  MCP il est facultatif (déduit du nom du client) ; côté CLI `--agent` est obligatoire et accepte aussi `humain`, refusé côté MCP.
 - Codes de sortie de la CLI : 0 succès ; 1 refus, mémoire indisponible ou conflit de synchro ;
   2 argument invalide.
 
@@ -149,10 +150,14 @@ chemin complet dans `command`.
 
 La clé `depot_memoire` (`login/nom`) de `config.json` désigne le dépôt GitHub **privé** de la
 mémoire, distinct du dépôt de données (`depot_donnees`) et du dépôt de code. `lancer.py memoire
-sync` vérifie que le dépôt est privé (avant le clone, puis avant le push), tire (`pull --rebase`),
-commite `state/`, `history/` et `flags/` (jamais `records/`), puis pousse sur `main`. Sur conflit,
+sync` vérifie que le dépôt est privé (avant le clone, puis avant le push), récupère `origin`,
+commite `state/`, `history/` et `flags/` (jamais `records/`), intègre par rebase, puis pousse sur
+`main`. Sur conflit,
 le rebase est annulé et la commande sort avec le code 1. `--pull-seul` récupère sans pousser.
-Lancez-la en quittant un PC puis en arrivant sur l'autre.
+Sur un poste neuf, lancez d'abord `memoire sync --pull-seul` (clone le dépôt privé), puis
+`memoire init` et les premières écritures. Un dossier mémoire non vide sans `.git` est refusé
+(aucune fusion implicite) : s'il ne contient que l'arborescence vide de `init`, supprimez-le puis
+relancez `memoire sync` ; sinon déplacez son contenu, synchronisez, puis remettez-le. Lancez `memoire sync` en quittant un PC puis en arrivant sur l'autre.
 
 ## Modèle `records.base` (facultatif, Obsidian Core)
 

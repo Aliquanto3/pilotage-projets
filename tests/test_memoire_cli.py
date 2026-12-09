@@ -3,9 +3,12 @@
 import json
 import os
 import re
+import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -81,10 +84,123 @@ def test_init_cree_les_quatre_dossiers_et_est_idempotent(capsys):
     for _ in range(2):
         code, out, err = lancer_cli(capsys, "init")
         assert (code, err) == (0, "")
-        assert out == "Mémoire initialisée : state/, history/, records/_global/, flags/.\n"
+        assert out == (
+            "Mémoire initialisée : state/, history/, records/_global/, flags/, .gitattributes.\n"
+        )
     racine = chemins.memoire()
     for relatif in ("state", "history", "records/_global", "flags"):
         assert (racine / relatif).is_dir()
+    # Audit P1 : `.gitattributes` posé par `init`, sans doublon au second appel.
+    assert (racine / ".gitattributes").read_bytes() == (
+        b"* text eol=lf\nhistory/*.jsonl merge=union\n"
+    )
+
+
+def test_init_complete_un_gitattributes_existant(capsys):
+    racine = chemins.memoire()
+    racine.mkdir(parents=True)
+    (racine / ".gitattributes").write_bytes(b"*.png binary\n")
+    assert lancer_cli(capsys, "init")[0] == 0
+    assert (racine / ".gitattributes").read_bytes() == (
+        b"*.png binary\n* text eol=lf\nhistory/*.jsonl merge=union\n"
+    )
+
+
+def test_sync_apres_init_sans_clone_message_actionnable(capsys, nu, gh):
+    assert lancer_cli(capsys, "init")[0] == 0
+    code, out, err = lancer_cli(capsys, "sync")
+    assert code == 1 and out == ""
+    assert err == (
+        "memoire sync : le dossier mémoire existe sans être un clone git, mais ne contient que "
+        "l'arborescence vide de « memoire init » : supprimez-le, lancez « memoire sync » "
+        "(ou « memoire sync --pull-seul »), puis « memoire init »\n"
+    )
+    assert not re.search(r"[A-Za-z]:[\\/]|(?<![\w.])/(?:home|tmp|Users|var)/", err)
+    assert not (chemins.memoire() / ".git").exists()
+    shutil.rmtree(chemins.memoire())  # la consigne du message suffit
+    assert lancer_cli(capsys, "sync")[0] == 0
+    assert (chemins.memoire() / ".git").is_dir()
+
+
+def test_sync_apres_init_puis_ecriture_message_sans_suppression(capsys, nu, gh):
+    assert lancer_cli(capsys, "init")[0] == 0
+    ecrire_state(capsys)  # du contenu : supprimer le dossier le perdrait
+    code, out, err = lancer_cli(capsys, "sync")
+    assert (code, out) == (1, "")
+    assert err == (
+        "memoire sync : le dossier mémoire existe sans être un clone git : déplacez son contenu "
+        "hors du dossier mémoire, lancez « memoire sync », puis remettez-le (sur un poste neuf, "
+        "« memoire sync » se lance avant « memoire init »)\n"
+    )
+    assert any((chemins.memoire() / "state").iterdir())
+
+
+def test_init_gitattributes_non_utf8_code_1_sans_trace(capsys):
+    racine = chemins.memoire()
+    racine.mkdir(parents=True)
+    (racine / ".gitattributes").write_bytes(b"\xff\xfe*.png binary\n")
+    code, out, err = lancer_cli(capsys, "init")
+    assert (code, out) == (1, "")
+    assert err == (
+        "memoire init : .gitattributes du clone mémoire illisible : encodage non UTF-8\n"
+    )
+
+
+@pytest.mark.parametrize("action", ["sync", "init"])
+def test_config_illisible_message_sans_chemin(monkeypatch, capsys, gh, action):
+    monkeypatch.delenv(chemins.VARIABLE_RACINE)
+    chemins.chemin_config().mkdir(parents=True)  # un dossier à la place de config.json
+    code, out, err = lancer_cli(capsys, action)
+    assert (code, out) == (1, "")
+    assert "Traceback" not in err and err.count("\n") == 1
+    assert not re.search(r"[A-Za-z]:[\\/]|(?<![\w.])/(?:home|tmp|Users|var)/", err), err
+    assert str(chemins.chemin_config().parent) not in err
+    if action == "sync":
+        assert err.startswith("memoire sync : config.json : illisible (")
+
+
+@pytest.mark.parametrize(
+    "clone",
+    [
+        r"C:\Program Files (x86)\memoire",
+        r"\\serveur\partage (b)\memoire",
+        "/home/a (b)/memoire",
+    ],
+)
+def test_message_configuration_chemin_avec_parentheses(clone):
+    exc = chemins.ErreurConfiguration(f"'memoire' ({clone}) contient la racine locale : x")
+    assert stockage.message_configuration(exc) == "'memoire' contient la racine locale : x"
+
+
+def test_squelette_init_dossier_illisible_jamais_vide(tmp_path):
+    # Parcours en échec (ici un fichier à la place du dossier) : contenu inconnu, jamais « vide ».
+    (tmp_path / "memoire").write_text("donnée", encoding="utf-8")
+    assert sync_git._squelette_init(tmp_path / "memoire") is False
+
+
+def test_sync_memoire_contenant_la_racine_message_sans_chemin(monkeypatch, tmp_path, capsys, gh):
+    monkeypatch.delenv(chemins.VARIABLE_RACINE)
+    chemins.chemin_config().parent.mkdir(parents=True)
+    chemins.chemin_config().write_text(
+        json.dumps({"memoire": str(tmp_path), "depot_memoire": "proprio-test/memoire-test"}),
+        encoding="utf-8",
+    )
+    code, out, err = lancer_cli(capsys, "sync")
+    assert (code, out) == (1, "")
+    assert err == (
+        "memoire sync : 'memoire' contient la racine locale : choisissez un dossier dédié\n"
+    )
+    assert gh.appels == []
+
+
+def test_sync_puis_init_sur_un_poste_neuf(capsys, nu, gh):
+    assert lancer_cli(capsys, "sync", "--pull-seul")[0] == 0
+    code, out, err = lancer_cli(capsys, "init")
+    assert (code, err) == (0, "")
+    assert (chemins.memoire() / ".git").is_dir()
+    assert (chemins.memoire() / ".gitattributes").read_bytes() == (
+        b"* text eol=lf\nhistory/*.jsonl merge=union\n"
+    )
 
 
 def test_lancer_delegue_la_sous_commande_memoire(capsys):
@@ -359,13 +475,22 @@ def test_history_et_flag_rendent_un_id_et_champs_serveur():
     assert flag["id"] == f["id"] and flag["agent"] == "codex" and flag["statut"] == "ouvert"
 
 
+class _HorlogeFigee(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 1, 1, tzinfo=UTC)
+
+
 def test_id_en_collision_reessaye(monkeypatch):
-    ids_donnes = iter(["20260101T000000Z-aaaaaaaa"] * 2 + ["20260101T000000Z-bbbbbbbb"])
-    monkeypatch.setattr(api, "_identifiant", lambda: next(ids_donnes))
+    # Horloge figée et aléatoire doublé (frontières stdlib) : deux fois le même suffixe.
+    suffixes = iter([b"\xaa" * 4, b"\xaa" * 4, b"\xbb" * 4])
+    monkeypatch.setattr(api, "datetime", _HorlogeFigee)
+    monkeypatch.setattr(api.os, "urandom", lambda n: next(suffixes)[:n])
     preuve = [{"type": "note", "ref": "x"}]
     api.history_append(LONG, type="jalon", titre="un", resume="r", evidence=preuve)
     second = api.history_append(LONG, type="jalon", titre="deux", resume="r", evidence=preuve)
     assert second["id"] == "20260101T000000Z-bbbbbbbb"
+    assert next(suffixes, None) is None  # trois tirages : un essai en collision, puis un neuf
     assert len(stockage.lire_history(PROJET).valeurs) == 2
 
 
@@ -381,6 +506,36 @@ def test_verrou_tenu_donne_indisponible_et_code_1_rien_d_ecrit(capsys):
     assert code == 1 and out == ""
     assert err.startswith("memoire : verrou de la mémoire tenu") and err.count("\n") == 1
     assert [f for f in fichiers_memoire() if not f.endswith(".lock")] == []
+
+
+_CHEMIN_ABSOLU = re.compile(r"[A-Za-z]:[\\/]|(?<![\w.])/(?:home|tmp|Users|var|private)/")
+
+
+def test_erreur_disque_donne_indisponible_sans_chemin_et_code_1(capsys):
+    """Audit P1 : `stockage.ErreurIO` devient `Indisponible` (pas `MutationRefusee`)."""
+    racine = chemins.memoire()
+    (racine / "state" / f"{PROJET}.json").mkdir(parents=True)  # un dossier à la place
+    (racine / "history" / f"{PROJET}.jsonl").mkdir(parents=True)
+    (racine / "flags").write_text("pas un dossier", encoding="utf-8")
+    preuve = [{"type": "note", "ref": "x"}]
+    appels = (
+        ("state", lambda: api.state_update(LONG, tache="t", prochaine_action="a")),
+        ("history", lambda: api.history_append(
+            LONG, type="jalon", titre="t", resume="r", evidence=preuve)),
+        ("flag", lambda: api.flag(LONG, kind="manque", detail="d", evidence=preuve)),
+    )
+    for prefixe, appel in appels:
+        with pytest.raises(api.Indisponible) as erreur:
+            appel()
+        assert str(erreur.value).startswith(f"{prefixe} : écriture impossible : ")
+        assert not _CHEMIN_ABSOLU.search(str(erreur.value))
+    code, out, err = lancer_cli(
+        capsys, "flag", LONG, "--agent", "humain", "--kind", "manque", "--detail", "d",
+        "--evidence", "note:x",
+    )
+    assert code == 1 and out == ""
+    assert err.startswith("memoire : flag : écriture impossible : ") and err.count("\n") == 1
+    assert not _CHEMIN_ABSOLU.search(err) and "Traceback" not in err
 
 
 def test_index_sqlite_verrouille_donne_indisponible_et_code_1(capsys):
@@ -476,9 +631,50 @@ def test_search_json_portee_et_couche(capsys):
 
 def test_search_couche_inconnue_refusee_par_l_api_et_la_cli(capsys):
     with pytest.raises(api.ArgumentInvalide, match="couche"):
-        api.search("x", couche="flags")
-    code, _, err = lancer_cli(capsys, "search", "x", "--couche", "flags")
+        api.search("x", couche="bidon")
+    code, _, err = lancer_cli(capsys, "search", "x", "--couche", "bidon")
     assert code == 2 and "invalid choice" in err
+
+
+def _flag_girafe() -> str:
+    return api.flag(
+        LONG, kind="manque", detail="Documenter la girafe violette",
+        evidence=[{"type": "note", "ref": "revue"}],
+    )["id"]
+
+
+def test_search_flags_exclus_par_defaut_inclus_sur_option_jamais_dans_le_texte(capsys):
+    id_flag = _flag_girafe()
+    fiche(PROJET, "girafe", "Girafe", "une girafe dans la fiche")
+
+    def chercher(*options):
+        code, out, err = lancer_cli(
+            capsys, "search", "girafe", "--projet", LONG, "--json", *options
+        )
+        assert (code, err) == (0, "")
+        return json.loads(out)
+
+    defaut = chercher()
+    assert [r["doc_id"] for r in defaut["resultats"]] == [f"records/{PROJET}/girafe"]
+    inclus = chercher("--inclure-flags")
+    assert sorted(r["doc_id"] for r in inclus["resultats"]) == [
+        f"flags/{id_flag}", f"records/{PROJET}/girafe",
+    ]
+    assert "violette" not in inclus["texte"] and "Documenter" not in inclus["texte"]
+    seuls = chercher("--couche", "flags")
+    assert [r["doc_id"] for r in seuls["resultats"]] == [f"flags/{id_flag}"]
+    assert seuls["texte"].count("PILOTAGE-MEMOIRE-DEBUT") == 0
+    assert "violette" not in seuls["texte"]
+
+
+def test_search_couche_flags_cote_api_sans_option():
+    id_flag = _flag_girafe()
+    resultat = api.search("girafe", projet=LONG, couche="flags")
+    assert [r["doc_id"] for r in resultat["resultats"]] == [f"flags/{id_flag}"]
+    assert [r["doc_id"] for r in api.search("girafe", projet=LONG)["resultats"]] == []
+    assert [
+        r["doc_id"] for r in api.search("girafe", projet=LONG, inclure_flags=True)["resultats"]
+    ] == [f"flags/{id_flag}"]
 
 
 def test_search_requete_non_chaine_refusee():
@@ -513,38 +709,63 @@ def test_sync_reel_sur_depot_nu_premier_push(capsys, nu, gh):
     assert f"state/{PROJET}.json" in contenu.split()
 
 
-@pytest.mark.parametrize("pull_seul", [False, True])
-def test_sync_transmet_pull_seul(monkeypatch, capsys, pull_seul):
-    appels = []
-
-    def faux(*, pull_seul=False):
-        appels.append(pull_seul)
-        return sync_git.Resultat(message="ok")
-
-    monkeypatch.setattr(sync_git, "synchroniser", faux)
-    arguments = ["sync", "--pull-seul"] if pull_seul else ["sync"]
-    assert lancer_cli(capsys, *arguments) == (0, "ok\n", "")
-    assert appels == [pull_seul]
+def test_sync_pull_seul_ne_commite_ni_ne_pousse(capsys, nu, gh):
+    assert lancer_cli(capsys, "sync", "--pull-seul")[0] == 0
+    ecrire_state(capsys)
+    code, out, err = lancer_cli(capsys, "sync", "--pull-seul")
+    assert (code, err) == (0, "")
+    assert "poussé" not in out and "commitées" not in out
+    assert _fixtures_sync.nb_commits(nu) == 0
+    assert lancer_cli(capsys, "sync")[0] == 0
+    assert _fixtures_sync.nb_commits(nu) == 1
 
 
-@pytest.mark.parametrize(
-    "erreur",
-    [
-        sync_git.ConflitSync("conflit entre les modifications locales et le dépôt mémoire"),
-        sync_git.DepotNonPrive("le dépôt mémoire x/y n'est pas confirmé privé"),
-        sync_git.ErreurGit("git fetch a échoué : dépôt mémoire injoignable"),
-        sync_git.PushRefuse("push refusé 3 fois"),
-        chemins.ConfigurationGithubAbsente("'depot_memoire' absent ou invalide"),
-    ],
-)
-def test_sync_erreur_donne_code_1_et_message_sans_trace(monkeypatch, capsys, erreur):
-    def echoue(*, pull_seul=False):
-        raise erreur
-
-    monkeypatch.setattr(sync_git, "synchroniser", echoue)
+def _sans_trace(capsys, attendu: str) -> None:
     code, out, err = lancer_cli(capsys, "sync")
-    assert code == 1 and out == ""
-    assert err == f"memoire sync : {erreur}\n"
+    assert (code, out) == (1, "")
+    assert err == f"memoire sync : {attendu}\n"
+    assert "Traceback" not in err and not _CHEMIN_ABSOLU.search(err)
+
+
+def test_sync_depot_non_prive_code_1(capsys, nu, gh):
+    gh.reponses = ["echec"]  # `gh` en échec : refus fermé
+    _sans_trace(
+        capsys, "le dépôt mémoire proprio-test/memoire-test n'est pas confirmé privé : "
+        "synchronisation refusée",
+    )
+    assert not (chemins.memoire() / ".git").exists()
+
+
+def test_sync_depot_non_configure_code_1(monkeypatch, capsys, gh):
+    monkeypatch.delenv(chemins.VARIABLE_DEPOT_MEMOIRE)
+    code, out, err = lancer_cli(capsys, "sync")
+    assert (code, out) == (1, "")
+    assert err.startswith("memoire sync : ") and "'depot_memoire' absent" in err
+    assert err.count("\n") == 1 and gh.appels == []
+
+
+def test_sync_distant_injoignable_code_1(capsys, nu, gh):
+    assert lancer_cli(capsys, "sync")[0] == 0
+    shutil.rmtree(nu, onexc=lambda f, chemin, _e: (os.chmod(chemin, stat.S_IWRITE), f(chemin)))
+    _sans_trace(capsys, "git ls-remote a échoué : dépôt mémoire injoignable")
+
+
+def test_sync_push_refuse_code_1(tmp_path, capsys, nu, gh):
+    assert lancer_cli(capsys, "sync")[0] == 0
+    autre = _fixtures_sync.autre_clone(tmp_path, nu)
+    ecrire_state(capsys)
+    compteur = iter(range(100))
+
+    def concurrent(n):  # un autre PC pousse à chaque contrôle `isPrivate` d'avant push
+        if n >= 2:
+            _fixtures_sync.pousser_depuis(autre, f"state/q{next(compteur)}.json", "{}\n")
+
+    gh.appels.clear()
+    gh.pendant = concurrent
+    _sans_trace(
+        capsys, "push refusé 3 fois : le dépôt mémoire avance plus vite que ce PC, "
+        "relancez la synchronisation",
+    )
 
 
 def test_sync_conflit_reel_message_clair(tmp_path, capsys, nu, gh):
