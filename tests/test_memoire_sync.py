@@ -604,14 +604,14 @@ def test_sous_processus_sans_fenetre(monkeypatch):
     assert vus[0]["timeout"] == sync_git.DELAI_GIT_S
 
 
-def _etendre_resolve(monkeypatch):
+def _etendre_resolve_si(monkeypatch, condition):
     from pathlib import Path
 
     reel = Path.resolve
 
     def etendu(self, *args, **kwargs):
         resolu = reel(self, *args, **kwargs)
-        return Path(chr(92) * 2 + "?" + chr(92) + str(resolu))
+        return Path(chr(92) * 2 + "?" + chr(92) + str(resolu)) if condition(self) else resolu
 
     monkeypatch.setattr(Path, "resolve", etendu)
 
@@ -620,8 +620,10 @@ def _etendre_resolve(monkeypatch):
 def test_verifier_clone_tolere_la_forme_etendue(tmp_path, monkeypatch):
     clone = tmp_path / "clone"
     g(["init", "--quiet", "-b", "main", str(clone)])
-    _etendre_resolve(monkeypatch)
-    sync_git.verifier_clone(clone)  # pas de faux refus
+    (clone / "x").mkdir()
+    # Seul le clone (écrit avec `..`) se résout en forme étendue, pas la racine rendue par git.
+    _etendre_resolve_si(monkeypatch, lambda p: ".." in p.parts)
+    sync_git.verifier_clone(clone / "x" / "..")  # pas de faux refus
 
 
 def test_verifier_clone_refuse_un_sous_dossier_du_depot(tmp_path):

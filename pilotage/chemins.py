@@ -324,8 +324,8 @@ def memoire() -> Path:
     (une fois résolu) : l'index et le verrou tomberaient dans le clone.
     """
     clone = _sous_racine("memoire", "memoire")
-    racine = racine_locale().resolve()
-    resolu = clone.resolve()
+    racine = resolu_normalise(racine_locale())
+    resolu = resolu_normalise(clone)
     if resolu == racine or resolu in racine.parents:
         raise ErreurConfiguration(
             f"'memoire' ({clone}) contient la racine locale : choisissez un dossier dédié"

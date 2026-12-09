@@ -369,10 +369,32 @@ def test_meme_chemin_et_resolu_normalise(tmp_path, monkeypatch):
     assert chemins.meme_chemin(tmp_path / "a", tmp_path / "a" / ".." / "a")
     assert not chemins.meme_chemin(tmp_path / "a", tmp_path)
     if os.name == "nt":
-        reel = Path.resolve
-        monkeypatch.setattr(
-            Path, "resolve",
-            lambda self, *a, **k: Path(chr(92) * 2 + "?" + chr(92) + str(reel(self, *a, **k))),
-        )
-        assert chemins.meme_chemin(tmp_path / "a", tmp_path / "a")
-        assert not str(chemins.resolu_normalise(tmp_path / "a")).startswith(chr(92) * 2)
+        _etendre_resolve_si(monkeypatch, lambda p: ".." in p.parts)  # un seul côté étendu
+        assert chemins.meme_chemin(tmp_path / "a", tmp_path / "a" / ".." / "a")
+        assert not chemins.meme_chemin(tmp_path / "a" / "..", tmp_path / "a")
+        assert not str(chemins.resolu_normalise(tmp_path / "a" / "..")).startswith(chr(92) * 2)
+
+
+def _etendre_resolve_si(monkeypatch, condition):
+    reel = Path.resolve
+
+    def etendu(self, *args, **kwargs):
+        resolu = reel(self, *args, **kwargs)
+        return Path(chr(92) * 2 + "?" + chr(92) + str(resolu)) if condition(self) else resolu
+
+    monkeypatch.setattr(Path, "resolve", etendu)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+def test_memoire_contenant_la_racine_locale_refusee_racine_en_forme_etendue(tmp_path, monkeypatch):
+    # Seule la racine locale se résout en forme étendue : la garde doit tout de même refuser.
+    monkeypatch.delenv(chemins.VARIABLE_RACINE)
+    monkeypatch.setattr(chemins, "chemin_config", lambda: tmp_path / "config.json")
+    (tmp_path / "config.json").write_text(
+        json.dumps({"memoire": str(tmp_path), "racine_locale": str(tmp_path / "locale")}),
+        encoding="utf-8",
+    )
+    with monkeypatch.context() as m:  # rétabli avant la garde de teardown de conftest
+        _etendre_resolve_si(m, lambda p: p.name == "locale")
+        with pytest.raises(chemins.ErreurConfiguration, match="contient la racine locale"):
+            chemins.memoire()

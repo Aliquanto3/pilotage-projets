@@ -575,9 +575,12 @@ def test_verifier_racine_tolere_la_forme_etendue(tmp_path, monkeypatch):
     from pilotage.sync import depot
 
     depot.git_ok(["init", "--quiet", str(tmp_path / "d")], tmp_path)
+    (tmp_path / "d" / "x").mkdir()
     reel = Path.resolve
-    monkeypatch.setattr(
-        Path, "resolve",
-        lambda self, *a, **k: Path(chr(92) * 2 + "?" + chr(92) + str(reel(self, *a, **k))),
-    )
-    depot.verifier_racine(tmp_path / "d")
+
+    def etendu(self, *args, **kwargs):  # seul `donnees` (écrit avec `..`) en forme étendue
+        resolu = reel(self, *args, **kwargs)
+        return Path(chr(92) * 2 + "?" + chr(92) + str(resolu)) if ".." in self.parts else resolu
+
+    monkeypatch.setattr(Path, "resolve", etendu)
+    depot.verifier_racine(tmp_path / "d" / "x" / "..")
