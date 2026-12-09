@@ -58,7 +58,7 @@ Au plus 2 stories en développement à la fois, chacune dans son worktree.
 ## Brief
 
 - **Tâche du run** : livrer le Palier 1 de la spec, `v0.8.0`.
-- **Intention courante** : V5 en fin de fusion (P1.6b fusionnée, P1.7 en CI après rebase) ; puis P1.6c et V6 (P1.8), release `v0.8.0`.
+- **Intention courante** : P1.0 à P1.8, P1.6b et P1.6c fusionnées ; version 0.8.0 par la PR d état, puis tag et release `v0.8.0`, publication du runtime, ménage des worktrees. Suivis : `serveur/reprise.py` (resolve non normalisés), phrase d AGENTS.md sur `uv run` sans `--all-groups` (inexacte).
 - **Plan des vagues restantes** : V0 à V6 ci-dessous.
 - **Artefacts utiles** : `noyau/ids.py`, `noyau/cadrage.py` (`neutraliser`, `preambule`), `noyau/texte.py` (`est_suspect`), `noyau/schemas/` (modèle d'un validateur), `sync/depot.py` (discipline `isPrivate`), `chemins.py` (`ecrire_atomique`, `options_sans_fenetre`), `lancer.py`, `tests/test_imports.py`.
 - **Pièges rencontrés** : le reviewer consigne sa revue dans la spec, sur la branche de story : la lui interdire dans le prompt (revue rendue dans le rapport, consignée par l orchestrateur dans `reprise/revue-<id>.md`). Pour P1.2 : `texte_libre` laisse passer les caractères Cf (U+202E, U+200B), `cadrer_memoire` doit les neutraliser. Suite complète en local pendant la vague (demandée à tort à P1.0) : > 30 min et un faux échec de concurrence ; ne plus la demander aux agents, la CI la joue. Test instable : `test_memoire_stockage.py::test_concurrence_ids_distincts_rien_perdu_ni_entrelace` (1 échec sur 3 en local). `file_prs.py` lancé juste après un push saute la PR (« aucun contrôle ») : attendre que le run de CI soit créé avant de le lancer.
@@ -192,3 +192,27 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-09 05:30 · P1.6b · fusion · #30 MERGED · 7181dc4
 - 2026-12-09 05:31 · P1.7 · PR · rebasée sur main (179 tests ciblés verts), CI relancée · c722834
 - 2026-12-09 05:31 · P1.6c · dev · lancé (Sonnet, worktree pilotage-p1-6c) · 7181dc4
+- 2026-12-09 05:38 · P1.6c · dev · fini (20 passages concurrents verts, 309 tests ciblés ; chemins.resolu_normalise et meme_chemin ajoutés) · 18b730a
+- 2026-12-09 05:38 · P1.6c · second-avis · lancé · 18b730a
+- 2026-12-09 05:39 · P1.6c · second-avis · 0 high, 3 medium, 3 low (reprise/second-avis-p1-6c.md) · 18b730a
+- 2026-12-09 05:39 · P1.6c · review · lancée (Opus) · 18b730a
+- 2026-12-09 05:42 · P1.7 · CI · verte (PR #29) · c722834
+- 2026-12-09 05:42 · P1.7 · fusion · #29 MERGED · f139485
+- 2026-12-09 05:43 · P1.8 · dev · lancé (Sonnet, worktree pilotage-p1-8) · f139485
+- 2026-12-09 05:44 · P1.8 · dev · fini (skills 41 et 36 lignes, 39 tests ciblés ; syntaxes de config des clients marquées à vérifier) · 5898383
+- 2026-12-09 05:44 · P1.8 · second-avis · lancé · 5898383
+- 2026-12-09 05:46 · P1.8 · second-avis · 1 high, 1 medium, 1 low (reprise/second-avis-p1-8.md) · 5898383
+- 2026-12-09 05:46 · P1.8 · review · lancée (Opus) · 5898383
+- 2026-12-09 05:48 · P1.8 · review · passe 1 : 2 Important corrigés (commande --project inopérante hors dépôt → --directory, tests de cohérence doc/code) ; passe 2 lancée · e000ae4
+- 2026-12-09 05:48 · P1.8 · décision · D-P1-6 corrigée : `uv run --directory <dépôt>` au lieu de `--project` (échec vérifié hors dépôt) ; spec alignée par l orchestrateur · e000ae4
+- 2026-12-09 05:49 · P1.6c · review · passe 1 : 2 Important corrigés (garde chemins.memoire, tests à un seul côté étendu) ; passe 2 lancée · cffb921
+- 2026-12-09 05:50 · P1.8 · review · passe 2 : 1 Important corrigé (test de commande renforcé), docstring mcp/cli alignée ; passe 3 lancée · 42458c3
+- 2026-12-09 05:50 · P1.8 · PR · #32 ouverte, CI en attente · 42458c3
+- 2026-12-09 05:50 · P1.8 · review · passe 3 : aucun Important, prête · 42458c3
+- 2026-12-09 05:55 · P1.6c · review · passe 2 : aucun Important, prête (rebasée sur f139485) · 6aeb31d
+- 2026-12-09 05:55 · P1.6c · PR · #33 ouverte, CI en attente · 6aeb31d
+- 2026-12-09 06:06 · P1.8 · CI · verte (PR #32) · 42458c3
+- 2026-12-09 06:06 · P1.8 · fusion · #32 MERGED · 13e1ba8
+- 2026-12-09 06:12 · P1.6c · CI · verte (PR #33) · 6aeb31d
+- 2026-12-09 06:12 · P1.6c · fusion · #33 MERGED · e8b2844
+- 2026-12-09 06:13 · run · décision · VERSION 0.8.0 dans la PR d état #31 · e8b2844

@@ -115,7 +115,7 @@ development_status:
   9-4-rapport-de-la-semaine-dans-l-appli-v0-7-0: done
   epic-9-retrospective: optional
 
-  palier-1: in-progress  # specs/p1-memoire-mcp-socle.md, run-autonome.md (sprint 10)
+  palier-1: done  # specs/p1-memoire-mcp-socle.md, run-autonome.md (sprint 10)
   p1-0-squelette-chemins-et-couches: done
   p1-1-identifiants-et-schemas-memoire: done
   p1-2-cadrage-et-packing-memoire: done
@@ -124,7 +124,7 @@ development_status:
   p1-5-sync-git-memoire: done
   p1-6-api-et-cli-memoire: done  # PR #28
   p1-6b-stockage-stabilite-windows: done  # PR #30  # suivi de la revue P1.6 : test de concurrence instable (ErreurLien, resolve 8.3), OSError du verrou en code 1
-  p1-6c-index-stabilite-windows: backlog  # suivi revue P1.6b : database is locked sur PRAGMA WAL (index._ouvrir), resolve() non normalises dans index, sync_git, sync/depot
-  p1-7-serveur-mcp-stdio: review  # PR #29
-  p1-8-skills-portables-et-docs-v0-8-0: backlog
+  p1-6c-index-stabilite-windows: done  # PR #33  # suivi revue P1.6b : database is locked sur PRAGMA WAL (index._ouvrir), resolve() non normalises dans index, sync_git, sync/depot
+  p1-7-serveur-mcp-stdio: done  # PR #29
+  p1-8-skills-portables-et-docs-v0-8-0: done  # PR #32
   p1-9-recette-multi-agents-humaine: backlog
