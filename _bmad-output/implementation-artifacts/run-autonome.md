@@ -58,7 +58,7 @@ Au plus 2 stories en développement à la fois, chacune dans son worktree.
 ## Brief
 
 - **Tâche du run** : livrer le Palier 1 de la spec, `v0.8.0`.
-- **Intention courante** : P1.0 à P1.8, P1.6b et P1.6c fusionnées ; version 0.8.0 par la PR d état, puis tag et release `v0.8.0`, publication du runtime, ménage des worktrees. Suivis : `serveur/reprise.py` (resolve non normalisés), phrase d AGENTS.md sur `uv run` sans `--all-groups` (inexacte).
+- **Intention courante** : run Palier 1 terminé, `v0.8.0` publiée. Reste hors run : P1.9 (humaine : dépôt privé `memoire-agents`, `depot_memoire`, recette multi-agents). Suivis : `serveur/reprise.py` (resolve non normalisés), phrase d AGENTS.md sur `uv run` sans `--all-groups` (inexacte), suppression des branches distantes fusionnées (accord).
 - **Plan des vagues restantes** : V0 à V6 ci-dessous.
 - **Artefacts utiles** : `noyau/ids.py`, `noyau/cadrage.py` (`neutraliser`, `preambule`), `noyau/texte.py` (`est_suspect`), `noyau/schemas/` (modèle d'un validateur), `sync/depot.py` (discipline `isPrivate`), `chemins.py` (`ecrire_atomique`, `options_sans_fenetre`), `lancer.py`, `tests/test_imports.py`.
 - **Pièges rencontrés** : le reviewer consigne sa revue dans la spec, sur la branche de story : la lui interdire dans le prompt (revue rendue dans le rapport, consignée par l orchestrateur dans `reprise/revue-<id>.md`). Pour P1.2 : `texte_libre` laisse passer les caractères Cf (U+202E, U+200B), `cadrer_memoire` doit les neutraliser. Suite complète en local pendant la vague (demandée à tort à P1.0) : > 30 min et un faux échec de concurrence ; ne plus la demander aux agents, la CI la joue. Test instable : `test_memoire_stockage.py::test_concurrence_ids_distincts_rien_perdu_ni_entrelace` (1 échec sur 3 en local). `file_prs.py` lancé juste après un push saute la PR (« aucun contrôle ») : attendre que le run de CI soit créé avant de le lancer.
@@ -218,3 +218,7 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-09 06:13 · run · décision · VERSION 0.8.0 dans la PR d état #31 · e8b2844
 - 2026-12-09 06:30 · run · CI · rouge (PR #31) : test_mcp_stdio attendait serverInfo.version 0.7.0 en dur ; lu par cli.version() · e8b2844
 - 2026-12-09 · run · CI · main verte après V6 (suite complète) · e8b2844
+- 2026-12-09 07:06 · run · fusion · #31 MERGED (état du run, VERSION 0.8.0) ; CI de main verte · ac03221
+- 2026-12-09 07:06 · run · release · tag v0.8.0 et release GitHub publiés · ac03221
+- 2026-12-09 07:06 · run · publication · runtime v0.8.0 publié dans le dépôt de configuration (PR #10 MERGED) · ac03221
+- 2026-12-09 07:06 · run · ménage · 11 worktrees retirés, 13 branches locales, 0 distantes supprimées (en attente d accord) · ac03221
