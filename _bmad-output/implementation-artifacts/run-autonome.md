@@ -216,3 +216,5 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-09 06:12 · P1.6c · CI · verte (PR #33) · 6aeb31d
 - 2026-12-09 06:12 · P1.6c · fusion · #33 MERGED · e8b2844
 - 2026-12-09 06:13 · run · décision · VERSION 0.8.0 dans la PR d état #31 · e8b2844
+- 2026-12-09 06:30 · run · CI · rouge (PR #31) : test_mcp_stdio attendait serverInfo.version 0.7.0 en dur ; lu par cli.version() · e8b2844
+- 2026-12-09 · run · CI · main verte après V6 (suite complète) · e8b2844

@@ -128,7 +128,7 @@ def test_deux_clients_stdio_state_history_puis_context_pack_et_injection():
     assert init == {
         "protocolVersion": "2025-06-18",
         "capabilities": {"tools": {"listChanged": False}},
-        "serverInfo": {"name": "pilotage-projets", "version": "0.7.0"},
+        "serverInfo": {"name": "pilotage-projets", "version": cli.version()},
     }
     liste = resultat(client_a[1])
     assert "nextCursor" not in liste
