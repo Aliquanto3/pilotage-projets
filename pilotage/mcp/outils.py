@@ -115,6 +115,10 @@ _DEFINITIONS: tuple[dict, ...] = (
                     "type": "boolean", "description": "Chercher dans tous les projets."
                 },
                 "couche": _chaine("Restreindre à une couche.", enum=list(COUCHES)),
+                "inclure_flags": {
+                    "type": "boolean",
+                    "description": "Signalements dans `resultats`, jamais dans le texte.",
+                },
                 "max_tokens": _MAX_TOKENS,
             },
             ["requete"],

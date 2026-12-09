@@ -29,8 +29,9 @@ Détails, d'après les schémas d'entrée des outils :
 - `projet` : `<org>/<nom>`, `<org>--<nom>`, `<nom>` seul ou `_global`.
 - `memoire_context_pack` : `projet` obligatoire ; `max_tokens` de 400 à 4000.
 - `memoire_search` : `requete` obligatoire (16 mots au plus) ; `projet`, `toutes_cles`
-  (booléen ; CLI `--toutes-cles`), `couche` (`state`, `history`, `records`, `flags`), `max_tokens`.
-  Les signalements sont exclus par défaut ; avec `couche` à `flags` (ou, en CLI, `--inclure-flags`)
+  (booléen ; CLI `--toutes-cles`), `couche` (`state`, `history`, `records`, `flags`),
+  `inclure_flags` (booléen, faux par défaut ; CLI `--inclure-flags`), `max_tokens`.
+  Les signalements sont exclus par défaut ; avec `inclure_flags` à vrai (ou `couche` à `flags`)
   ils figurent seulement dans `resultats`, jamais dans le texte cadré.
 - `memoire_state_update` : `projet`, `tache`, `prochaine_action` obligatoires ; `agent`, `branche`,
   `blocages`, `fichiers_touches`, `sources_explorees`, `refs` facultatifs.
