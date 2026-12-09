@@ -222,3 +222,6 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-09 07:06 · run · release · tag v0.8.0 et release GitHub publiés · ac03221
 - 2026-12-09 07:06 · run · publication · runtime v0.8.0 publié dans le dépôt de configuration (PR #10 MERGED) · ac03221
 - 2026-12-09 07:06 · run · ménage · 11 worktrees retirés, 13 branches locales, 0 distantes supprimées (en attente d accord) · ac03221
+- 2026-12-09 · audit · fusion · #36 MERGED (stabilisation P1 après audit externe) · c6069a1
+- 2026-12-09 10:25 · suivi audit · fusion · #37 MERGED (squelette d init toléré par sync, flags vides, chemins de reprise, inclure_flags MCP) · 7579c95
+- 2026-12-09 10:25 · run · décision · version corrective 0.8.1 (PR #36 et #37) · 7579c95
