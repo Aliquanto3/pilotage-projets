@@ -47,9 +47,11 @@ et les fichiers sont lus tels quels (écritures atomiques).
 
 import json
 import os
+import random
 import re
 import sqlite3
 import stat
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -115,13 +117,31 @@ class _Doc:
 # --- Connexion ------------------------------------------------------------------------------
 
 
+def _passer_en_wal(conn: sqlite3.Connection) -> None:
+    """`PRAGMA journal_mode=WAL` avec nouvelles tentatives bornées.
+
+    Le changement de mode prend un verrou exclusif que le gestionnaire d'occupation de SQLite ne
+    patiente pas toujours (accès concurrents à la création de la base) : `database is locked`
+    remonte alors tout de suite. On réessaie jusqu'à ~10 s, puis l'erreur remonte.
+    """
+    fin = time.monotonic() + 10.0
+    while True:
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc) or time.monotonic() >= fin:
+                raise
+            time.sleep(0.02 + random.random() * 0.05)
+
+
 def _ouvrir(cible: str | Path) -> sqlite3.Connection:
     if cible != ":memory:":
         Path(cible).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(cible), timeout=5.0, isolation_level=None)
     try:
         conn.execute("PRAGMA busy_timeout=5000")
-        conn.execute("PRAGMA journal_mode=WAL")
+        _passer_en_wal(conn)
         conn.execute("PRAGMA synchronous=NORMAL")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if version == 0:
@@ -211,7 +231,7 @@ def _signature(chemin: Path) -> tuple[int, int, bool] | None:
 def _lister_dossier(
     couche: str, relatif: str, scope: str, suffixe: str, trouves: dict[str, _Fichier]
 ) -> None:
-    racine = Path(chemins.memoire()).resolve()
+    racine = chemins.resolu_normalise(chemins.memoire())
     segments = relatif.split("/")
     if not os.path.lexists(racine.joinpath(*segments)):
         return
@@ -249,7 +269,7 @@ def _enumerer(inclure_flags: bool) -> dict[str, _Fichier]:
     trouves: dict[str, _Fichier] = {}
     _lister_dossier("state", "state", "", ".json", trouves)
     _lister_dossier("history", "history", "", ".jsonl", trouves)
-    racine = Path(chemins.memoire()).resolve()
+    racine = chemins.resolu_normalise(chemins.memoire())
     dossier_records = racine / "records"
     if os.path.lexists(dossier_records):
         if records.chemin_sur("records") is None:

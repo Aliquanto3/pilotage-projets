@@ -266,7 +266,7 @@ def verifier_clone(clone: Path) -> None:
             "annulez-le (git rebase --abort), puis relancez la synchronisation"
         )
     racine = git_ok(["rev-parse", "--show-toplevel"], clone).strip()
-    if Path(racine).resolve() != clone.resolve():
+    if not chemins.meme_chemin(racine, clone):
         raise ErreurGit("le dossier mémoire n'est pas la racine de son clone git")
     if git_ok(["symbolic-ref", "--short", "HEAD"], clone).strip() != BRANCHE:
         raise ErreurGit("le clone mémoire n'est pas sur la branche main")

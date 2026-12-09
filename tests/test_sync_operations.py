@@ -556,3 +556,28 @@ def test_raison_rejetee_par_un_lien_jamais_lue(distant, github, base, tmp_path):
         os.symlink(dehors, lien, target_is_directory=True)
     assert synchro(github) == 0
     assert alertes_operation() == []
+
+
+def test_verifier_racine_refuse_un_sous_dossier_du_depot(tmp_path):
+    from pilotage.sync import depot
+
+    depot.git_ok(["init", "--quiet", str(tmp_path / "parent")], tmp_path)
+    (tmp_path / "parent" / "sous").mkdir()
+    depot.verifier_racine(tmp_path / "parent")
+    with pytest.raises(depot.ErreurGit, match="racine de son clone"):
+        depot.verifier_racine(tmp_path / "parent" / "sous")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+def test_verifier_racine_tolere_la_forme_etendue(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from pilotage.sync import depot
+
+    depot.git_ok(["init", "--quiet", str(tmp_path / "d")], tmp_path)
+    reel = Path.resolve
+    monkeypatch.setattr(
+        Path, "resolve",
+        lambda self, *a, **k: Path(chr(92) * 2 + "?" + chr(92) + str(reel(self, *a, **k))),
+    )
+    depot.verifier_racine(tmp_path / "d")

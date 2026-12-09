@@ -366,6 +366,16 @@ def sans_prefixe_etendu(chemin: Path) -> Path:
     return chemin
 
 
+def resolu_normalise(chemin: Path | str) -> Path:
+    """`Path.resolve()` sans préfixe étendu `\\?\\` : forme comparable entre deux chemins."""
+    return sans_prefixe_etendu(Path(chemin).resolve())
+
+
+def meme_chemin(a: Path | str, b: Path | str) -> bool:
+    """Vrai si `a` et `b` désignent le même chemin une fois résolus et normalisés."""
+    return os.path.normcase(resolu_normalise(a)) == os.path.normcase(resolu_normalise(b))
+
+
 def joindre_sous(racine: Path | str, *segments: str) -> Path:
     """Joint des segments validés par le noyau sous `racine` ; refuse toute sortie de la racine.
 

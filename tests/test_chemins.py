@@ -362,3 +362,17 @@ def test_joindre_sous_refuse_un_resolve_etendu_hors_racine(tmp_path, monkeypatch
     monkeypatch.setattr(Path, "resolve", etendu)
     with pytest.raises(ids.ErreurId, match="hors de sa racine"):
         chemins.joindre_sous(tmp_path, "h", "a.jsonl")
+
+
+def test_meme_chemin_et_resolu_normalise(tmp_path, monkeypatch):
+    (tmp_path / "a").mkdir()
+    assert chemins.meme_chemin(tmp_path / "a", tmp_path / "a" / ".." / "a")
+    assert not chemins.meme_chemin(tmp_path / "a", tmp_path)
+    if os.name == "nt":
+        reel = Path.resolve
+        monkeypatch.setattr(
+            Path, "resolve",
+            lambda self, *a, **k: Path(chr(92) * 2 + "?" + chr(92) + str(reel(self, *a, **k))),
+        )
+        assert chemins.meme_chemin(tmp_path / "a", tmp_path / "a")
+        assert not str(chemins.resolu_normalise(tmp_path / "a")).startswith(chr(92) * 2)

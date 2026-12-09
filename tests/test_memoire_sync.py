@@ -602,3 +602,31 @@ def test_sous_processus_sans_fenetre(monkeypatch):
     assert all(o["creationflags"] == chemins.CREATE_NO_WINDOW for o in vus)
     assert vus[0]["env"]["GIT_TERMINAL_PROMPT"] == "0"
     assert vus[0]["timeout"] == sync_git.DELAI_GIT_S
+
+
+def _etendre_resolve(monkeypatch):
+    from pathlib import Path
+
+    reel = Path.resolve
+
+    def etendu(self, *args, **kwargs):
+        resolu = reel(self, *args, **kwargs)
+        return Path(chr(92) * 2 + "?" + chr(92) + str(resolu))
+
+    monkeypatch.setattr(Path, "resolve", etendu)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+def test_verifier_clone_tolere_la_forme_etendue(tmp_path, monkeypatch):
+    clone = tmp_path / "clone"
+    g(["init", "--quiet", "-b", "main", str(clone)])
+    _etendre_resolve(monkeypatch)
+    sync_git.verifier_clone(clone)  # pas de faux refus
+
+
+def test_verifier_clone_refuse_un_sous_dossier_du_depot(tmp_path):
+    parent = tmp_path / "parent"
+    g(["init", "--quiet", "-b", "main", str(parent)])
+    (parent / "sous").mkdir()
+    with pytest.raises(sync_git.ErreurGit, match="racine de son clone git"):
+        sync_git.verifier_clone(parent / "sous")
