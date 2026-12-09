@@ -245,7 +245,11 @@ def _a_ref(clone: Path, ref: str) -> bool:
 def cloner(clone: Path, depot: str) -> None:
     """Clone de `depot` dans `clone` (absent ou vide), HEAD sur `main` (né ou à naître)."""
     if clone.exists() and any(clone.iterdir()):
-        raise ErreurGit("le dossier mémoire existe sans être un clone git")
+        raise ErreurGit(
+            "le dossier mémoire existe sans être un clone git : sur un poste neuf, lancez "
+            "« memoire sync » (ou « memoire sync --pull-seul ») avant « memoire init » ; ici, "
+            "déplacez son contenu hors du dossier mémoire, synchronisez, puis remettez-le"
+        )
     clone.parent.mkdir(parents=True, exist_ok=True)
     git_ok(["clone", "--quiet", url_distant(depot), str(clone)], clone.parent)
     if _a_ref(clone, f"refs/remotes/origin/{BRANCHE}"):

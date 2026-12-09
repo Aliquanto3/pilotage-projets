@@ -81,10 +81,49 @@ def test_init_cree_les_quatre_dossiers_et_est_idempotent(capsys):
     for _ in range(2):
         code, out, err = lancer_cli(capsys, "init")
         assert (code, err) == (0, "")
-        assert out == "Mémoire initialisée : state/, history/, records/_global/, flags/.\n"
+        assert out == (
+            "Mémoire initialisée : state/, history/, records/_global/, flags/, .gitattributes.\n"
+        )
     racine = chemins.memoire()
     for relatif in ("state", "history", "records/_global", "flags"):
         assert (racine / relatif).is_dir()
+    # Audit P1 : `.gitattributes` posé par `init`, sans doublon au second appel.
+    assert (racine / ".gitattributes").read_bytes() == (
+        b"* text eol=lf\nhistory/*.jsonl merge=union\n"
+    )
+
+
+def test_init_complete_un_gitattributes_existant(capsys):
+    racine = chemins.memoire()
+    racine.mkdir(parents=True)
+    (racine / ".gitattributes").write_bytes(b"*.png binary\n")
+    assert lancer_cli(capsys, "init")[0] == 0
+    assert (racine / ".gitattributes").read_bytes() == (
+        b"*.png binary\n* text eol=lf\nhistory/*.jsonl merge=union\n"
+    )
+
+
+def test_sync_apres_init_sans_clone_message_actionnable(capsys, nu, gh):
+    assert lancer_cli(capsys, "init")[0] == 0
+    code, out, err = lancer_cli(capsys, "sync")
+    assert code == 1 and out == ""
+    assert err == (
+        "memoire sync : le dossier mémoire existe sans être un clone git : sur un poste neuf, "
+        "lancez « memoire sync » (ou « memoire sync --pull-seul ») avant « memoire init » ; "
+        "ici, déplacez son contenu hors du dossier mémoire, synchronisez, puis remettez-le\n"
+    )
+    assert not re.search(r"[A-Za-z]:[\\/]|(?<![\w.])/(?:home|tmp|Users|var)/", err)
+    assert not (chemins.memoire() / ".git").exists()
+
+
+def test_sync_puis_init_sur_un_poste_neuf(capsys, nu, gh):
+    assert lancer_cli(capsys, "sync", "--pull-seul")[0] == 0
+    code, out, err = lancer_cli(capsys, "init")
+    assert (code, err) == (0, "")
+    assert (chemins.memoire() / ".git").is_dir()
+    assert (chemins.memoire() / ".gitattributes").read_bytes() == (
+        b"* text eol=lf\nhistory/*.jsonl merge=union\n"
+    )
 
 
 def test_lancer_delegue_la_sous_commande_memoire(capsys):

@@ -34,7 +34,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     sous = parser.add_subparsers(dest="action", required=True)
 
-    sous.add_parser("init", help="crée les dossiers de la mémoire")
+    sous.add_parser("init", help="crée les dossiers de la mémoire et son .gitattributes")
 
     p = sous.add_parser("context", help="contexte borné d'un projet")
     p.add_argument("projet")
@@ -109,7 +109,11 @@ def _executer(ns: argparse.Namespace) -> int:
     match ns.action:
         case "init":
             crees = api.initialiser()
-            print("Mémoire initialisée : " + ", ".join(f"{d}/" for d in crees) + ".")
+            sync_git.initialiser_depot()  # ici, pas dans `api` : le serveur MCP reste sans git
+            print(
+                "Mémoire initialisée : " + ", ".join(f"{d}/" for d in crees)
+                + f", {sync_git.GITATTRIBUTES}."
+            )
         case "context":
             _lecture(api.context_pack(ns.projet, max_tokens=ns.max_tokens), ns.en_json)
         case "search":
@@ -167,9 +171,10 @@ def main(arguments: list[str]) -> int:
         print(f"memoire : {exc}", file=sys.stderr)
         return 1
     except _ERREURS_SYNC as exc:
-        if ns.action != "sync":
+        if ns.action not in ("init", "sync"):
             raise
-        print(f"memoire sync : {exc}", file=sys.stderr)
+        detail = f"erreur disque : {type(exc).__name__}" if isinstance(exc, OSError) else exc
+        print(f"memoire {ns.action} : {detail}", file=sys.stderr)  # jamais de chemin brut
         return 1
     except ids.ErreurId as exc:  # filet : jamais de trace sur une entrée refusée
         print(f"memoire : argument invalide : {exc}", file=sys.stderr)
