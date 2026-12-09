@@ -33,6 +33,7 @@ import contextlib
 import errno
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Iterator
@@ -75,6 +76,20 @@ class ErreurIO(ErreurStockage):
 
     def __init__(self, contexte: str, exc: BaseException) -> None:
         super().__init__(f"{contexte} : écriture impossible : {type(exc).__name__}")
+
+
+# Chemin absolu entre parenthèses (`'memoire' (C:\\…) contient…`) : retiré des messages.
+_CHEMIN_ENTRE_PARENTHESES = re.compile(r" ?\((?:[A-Za-z]:)?[\\/][^()]*\)")
+
+
+def message_configuration(exc: chemins.ErreurConfiguration) -> str:
+    """Message d'une `ErreurConfiguration` sans chemin absolu : `config.json` remplace le chemin
+    du fichier, un chemin entre parenthèses est retiré (les messages vont sur stderr ou au
+    client MCP)."""
+    texte = str(exc)
+    with contextlib.suppress(Exception):
+        texte = texte.replace(str(chemins.chemin_config()), chemins.NOM_CONFIG)
+    return _CHEMIN_ENTRE_PARENTHESES.sub("", texte)
 
 
 class Lecture(NamedTuple):
@@ -173,7 +188,7 @@ def _chemin(*segments: str) -> Path:
     except ids.ErreurId as exc:
         raise ErreurLien(str(exc)) from None
     except chemins.ErreurConfiguration as exc:
-        raise ErreurStockage(str(exc)) from None
+        raise ErreurStockage(message_configuration(exc)) from None
     if os.path.normcase(str(resolu)) != os.path.normcase(str(lexical)):
         raise ErreurLien(f"lien ou jonction refusé sous la mémoire : {'/'.join(segments)}")
     return lexical

@@ -111,12 +111,67 @@ def test_sync_apres_init_sans_clone_message_actionnable(capsys, nu, gh):
     code, out, err = lancer_cli(capsys, "sync")
     assert code == 1 and out == ""
     assert err == (
-        "memoire sync : le dossier mémoire existe sans être un clone git : sur un poste neuf, "
-        "lancez « memoire sync » (ou « memoire sync --pull-seul ») avant « memoire init » ; "
-        "ici, déplacez son contenu hors du dossier mémoire, synchronisez, puis remettez-le\n"
+        "memoire sync : le dossier mémoire existe sans être un clone git, mais ne contient que "
+        "l'arborescence vide de « memoire init » : supprimez-le, lancez « memoire sync » "
+        "(ou « memoire sync --pull-seul »), puis « memoire init »\n"
     )
     assert not re.search(r"[A-Za-z]:[\\/]|(?<![\w.])/(?:home|tmp|Users|var)/", err)
     assert not (chemins.memoire() / ".git").exists()
+    shutil.rmtree(chemins.memoire())  # la consigne du message suffit
+    assert lancer_cli(capsys, "sync")[0] == 0
+    assert (chemins.memoire() / ".git").is_dir()
+
+
+def test_sync_apres_init_puis_ecriture_message_sans_suppression(capsys, nu, gh):
+    assert lancer_cli(capsys, "init")[0] == 0
+    ecrire_state(capsys)  # du contenu : supprimer le dossier le perdrait
+    code, out, err = lancer_cli(capsys, "sync")
+    assert (code, out) == (1, "")
+    assert err == (
+        "memoire sync : le dossier mémoire existe sans être un clone git : déplacez son contenu "
+        "hors du dossier mémoire, lancez « memoire sync », puis remettez-le (sur un poste neuf, "
+        "« memoire sync » se lance avant « memoire init »)\n"
+    )
+    assert any((chemins.memoire() / "state").iterdir())
+
+
+def test_init_gitattributes_non_utf8_code_1_sans_trace(capsys):
+    racine = chemins.memoire()
+    racine.mkdir(parents=True)
+    (racine / ".gitattributes").write_bytes(b"\xff\xfe*.png binary\n")
+    code, out, err = lancer_cli(capsys, "init")
+    assert (code, out) == (1, "")
+    assert err == (
+        "memoire init : .gitattributes du clone mémoire illisible : encodage non UTF-8\n"
+    )
+
+
+@pytest.mark.parametrize("action", ["sync", "init"])
+def test_config_illisible_message_sans_chemin(monkeypatch, capsys, gh, action):
+    monkeypatch.delenv(chemins.VARIABLE_RACINE)
+    chemins.chemin_config().mkdir(parents=True)  # un dossier à la place de config.json
+    code, out, err = lancer_cli(capsys, action)
+    assert (code, out) == (1, "")
+    assert "Traceback" not in err and err.count("\n") == 1
+    assert not re.search(r"[A-Za-z]:[\\/]|(?<![\w.])/(?:home|tmp|Users|var)/", err), err
+    assert str(chemins.chemin_config().parent) not in err
+    if action == "sync":
+        assert err.startswith("memoire sync : config.json : illisible (")
+
+
+def test_sync_memoire_contenant_la_racine_message_sans_chemin(monkeypatch, tmp_path, capsys, gh):
+    monkeypatch.delenv(chemins.VARIABLE_RACINE)
+    chemins.chemin_config().parent.mkdir(parents=True)
+    chemins.chemin_config().write_text(
+        json.dumps({"memoire": str(tmp_path), "depot_memoire": "proprio-test/memoire-test"}),
+        encoding="utf-8",
+    )
+    code, out, err = lancer_cli(capsys, "sync")
+    assert (code, out) == (1, "")
+    assert err == (
+        "memoire sync : 'memoire' contient la racine locale : choisissez un dossier dédié\n"
+    )
+    assert gh.appels == []
 
 
 def test_sync_puis_init_sur_un_poste_neuf(capsys, nu, gh):

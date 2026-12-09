@@ -244,13 +244,47 @@ def _a_ref(clone: Path, ref: str) -> bool:
     return git(["rev-parse", "--verify", "--quiet", ref], clone).returncode == 0
 
 
+_DOSSIERS_INIT = frozenset({"state", "history", "flags", "records", "records/_global"})
+
+
+def _squelette_init(clone: Path) -> bool:
+    """Vrai si `clone` ne contient que ce que pose `memoire init` : dossiers vides et
+    `.gitattributes` aux seules lignes requises (rien à perdre en le supprimant)."""
+    for dossier, sous, fichiers in os.walk(clone, followlinks=False):
+        base = Path(dossier)
+        for nom in sous:
+            chemin = base / nom
+            if _est_lien(chemin) or chemin.relative_to(clone).as_posix() not in _DOSSIERS_INIT:
+                return False
+        for nom in fichiers:
+            chemin = base / nom
+            if base != clone or nom != GITATTRIBUTES or _est_lien(chemin):
+                return False
+            try:
+                lignes = chemin.read_text(encoding="utf-8").splitlines()
+            except (OSError, UnicodeDecodeError):
+                return False
+            if not {ligne.strip() for ligne in lignes} <= {"", *LIGNES_GITATTRIBUTES}:
+                return False
+    return True
+
+
 def cloner(clone: Path, depot: str) -> None:
-    """Clone de `depot` dans `clone` (absent ou vide), HEAD sur `main` (né ou à naître)."""
+    """Clone de `depot` dans `clone` (absent ou vide), HEAD sur `main` (né ou à naître).
+
+    Dossier non vide sans `.git` : refusé (jamais de fusion implicite), message selon son contenu.
+    """
     if clone.exists() and any(clone.iterdir()):
+        if _squelette_init(clone):
+            raise ErreurGit(
+                "le dossier mémoire existe sans être un clone git, mais ne contient que "
+                "l'arborescence vide de « memoire init » : supprimez-le, lancez « memoire sync » "
+                "(ou « memoire sync --pull-seul »), puis « memoire init »"
+            )
         raise ErreurGit(
-            "le dossier mémoire existe sans être un clone git : sur un poste neuf, lancez "
-            "« memoire sync » (ou « memoire sync --pull-seul ») avant « memoire init » ; ici, "
-            "déplacez son contenu hors du dossier mémoire, synchronisez, puis remettez-le"
+            "le dossier mémoire existe sans être un clone git : déplacez son contenu hors du "
+            "dossier mémoire, lancez « memoire sync », puis remettez-le (sur un poste neuf, "
+            "« memoire sync » se lance avant « memoire init »)"
         )
     clone.parent.mkdir(parents=True, exist_ok=True)
     git_ok(["clone", "--quiet", url_distant(depot), str(clone)], clone.parent)
@@ -322,7 +356,12 @@ def _ecrire_gitattributes(clone: Path) -> bool:
     chemin = clone / GITATTRIBUTES
     if _est_lien(chemin):
         raise LienRefuse(f"lien ou jonction refusé dans le clone mémoire : {GITATTRIBUTES}")
-    actuel = chemin.read_text(encoding="utf-8") if chemin.is_file() else ""
+    try:
+        actuel = chemin.read_text(encoding="utf-8") if chemin.is_file() else ""
+    except UnicodeDecodeError:
+        raise ErreurSync(
+            f"{GITATTRIBUTES} du clone mémoire illisible : encodage non UTF-8"
+        ) from None
     presentes = {ligne.strip() for ligne in actuel.splitlines()}
     manquantes = [ligne for ligne in LIGNES_GITATTRIBUTES if ligne not in presentes]
     if not manquantes:
@@ -477,14 +516,14 @@ def _depot() -> str:
     try:
         return chemins.depot_memoire()
     except chemins.ErreurConfiguration as exc:
-        raise ConfigurationMemoire(str(exc)) from None
+        raise ConfigurationMemoire(stockage.message_configuration(exc)) from None
 
 
 def _clone() -> Path:
     try:
         return chemins.memoire()
     except chemins.ErreurConfiguration as exc:
-        raise ConfigurationMemoire(str(exc)) from None
+        raise ConfigurationMemoire(stockage.message_configuration(exc)) from None
 
 
 def synchroniser(*, pull_seul: bool = False) -> Resultat:

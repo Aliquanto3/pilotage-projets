@@ -173,7 +173,12 @@ def main(arguments: list[str]) -> int:
     except _ERREURS_SYNC as exc:
         if ns.action not in ("init", "sync"):
             raise
-        detail = f"erreur disque : {type(exc).__name__}" if isinstance(exc, OSError) else exc
+        if isinstance(exc, OSError):
+            detail = f"erreur disque : {type(exc).__name__}"
+        elif isinstance(exc, chemins.ErreurConfiguration):
+            detail = stockage.message_configuration(exc)
+        else:
+            detail = str(exc)
         print(f"memoire {ns.action} : {detail}", file=sys.stderr)  # jamais de chemin brut
         return 1
     except ids.ErreurId as exc:  # filet : jamais de trace sur une entrée refusée
