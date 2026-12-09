@@ -3,9 +3,12 @@
 import json
 import os
 import re
+import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -398,13 +401,22 @@ def test_history_et_flag_rendent_un_id_et_champs_serveur():
     assert flag["id"] == f["id"] and flag["agent"] == "codex" and flag["statut"] == "ouvert"
 
 
+class _HorlogeFigee(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 1, 1, tzinfo=UTC)
+
+
 def test_id_en_collision_reessaye(monkeypatch):
-    ids_donnes = iter(["20260101T000000Z-aaaaaaaa"] * 2 + ["20260101T000000Z-bbbbbbbb"])
-    monkeypatch.setattr(api, "_identifiant", lambda: next(ids_donnes))
+    # Horloge figée et aléatoire doublé (frontières stdlib) : deux fois le même suffixe.
+    suffixes = iter([b"\xaa" * 4, b"\xaa" * 4, b"\xbb" * 4])
+    monkeypatch.setattr(api, "datetime", _HorlogeFigee)
+    monkeypatch.setattr(api.os, "urandom", lambda n: next(suffixes)[:n])
     preuve = [{"type": "note", "ref": "x"}]
     api.history_append(LONG, type="jalon", titre="un", resume="r", evidence=preuve)
     second = api.history_append(LONG, type="jalon", titre="deux", resume="r", evidence=preuve)
     assert second["id"] == "20260101T000000Z-bbbbbbbb"
+    assert next(suffixes, None) is None  # trois tirages : un essai en collision, puis un neuf
     assert len(stockage.lire_history(PROJET).valeurs) == 2
 
 
@@ -623,38 +635,63 @@ def test_sync_reel_sur_depot_nu_premier_push(capsys, nu, gh):
     assert f"state/{PROJET}.json" in contenu.split()
 
 
-@pytest.mark.parametrize("pull_seul", [False, True])
-def test_sync_transmet_pull_seul(monkeypatch, capsys, pull_seul):
-    appels = []
-
-    def faux(*, pull_seul=False):
-        appels.append(pull_seul)
-        return sync_git.Resultat(message="ok")
-
-    monkeypatch.setattr(sync_git, "synchroniser", faux)
-    arguments = ["sync", "--pull-seul"] if pull_seul else ["sync"]
-    assert lancer_cli(capsys, *arguments) == (0, "ok\n", "")
-    assert appels == [pull_seul]
+def test_sync_pull_seul_ne_commite_ni_ne_pousse(capsys, nu, gh):
+    assert lancer_cli(capsys, "sync", "--pull-seul")[0] == 0
+    ecrire_state(capsys)
+    code, out, err = lancer_cli(capsys, "sync", "--pull-seul")
+    assert (code, err) == (0, "")
+    assert "poussé" not in out and "commitées" not in out
+    assert _fixtures_sync.nb_commits(nu) == 0
+    assert lancer_cli(capsys, "sync")[0] == 0
+    assert _fixtures_sync.nb_commits(nu) == 1
 
 
-@pytest.mark.parametrize(
-    "erreur",
-    [
-        sync_git.ConflitSync("conflit entre les modifications locales et le dépôt mémoire"),
-        sync_git.DepotNonPrive("le dépôt mémoire x/y n'est pas confirmé privé"),
-        sync_git.ErreurGit("git fetch a échoué : dépôt mémoire injoignable"),
-        sync_git.PushRefuse("push refusé 3 fois"),
-        chemins.ConfigurationGithubAbsente("'depot_memoire' absent ou invalide"),
-    ],
-)
-def test_sync_erreur_donne_code_1_et_message_sans_trace(monkeypatch, capsys, erreur):
-    def echoue(*, pull_seul=False):
-        raise erreur
-
-    monkeypatch.setattr(sync_git, "synchroniser", echoue)
+def _sans_trace(capsys, attendu: str) -> None:
     code, out, err = lancer_cli(capsys, "sync")
-    assert code == 1 and out == ""
-    assert err == f"memoire sync : {erreur}\n"
+    assert (code, out) == (1, "")
+    assert err == f"memoire sync : {attendu}\n"
+    assert "Traceback" not in err and not _CHEMIN_ABSOLU.search(err)
+
+
+def test_sync_depot_non_prive_code_1(capsys, nu, gh):
+    gh.reponses = ["echec"]  # `gh` en échec : refus fermé
+    _sans_trace(
+        capsys, "le dépôt mémoire proprio-test/memoire-test n'est pas confirmé privé : "
+        "synchronisation refusée",
+    )
+    assert not (chemins.memoire() / ".git").exists()
+
+
+def test_sync_depot_non_configure_code_1(monkeypatch, capsys, gh):
+    monkeypatch.delenv(chemins.VARIABLE_DEPOT_MEMOIRE)
+    code, out, err = lancer_cli(capsys, "sync")
+    assert (code, out) == (1, "")
+    assert err.startswith("memoire sync : ") and "'depot_memoire' absent" in err
+    assert err.count("\n") == 1 and gh.appels == []
+
+
+def test_sync_distant_injoignable_code_1(capsys, nu, gh):
+    assert lancer_cli(capsys, "sync")[0] == 0
+    shutil.rmtree(nu, onexc=lambda f, chemin, _e: (os.chmod(chemin, stat.S_IWRITE), f(chemin)))
+    _sans_trace(capsys, "git ls-remote a échoué : dépôt mémoire injoignable")
+
+
+def test_sync_push_refuse_code_1(tmp_path, capsys, nu, gh):
+    assert lancer_cli(capsys, "sync")[0] == 0
+    autre = _fixtures_sync.autre_clone(tmp_path, nu)
+    ecrire_state(capsys)
+    compteur = iter(range(100))
+
+    def concurrent(n):  # un autre PC pousse à chaque contrôle `isPrivate` d'avant push
+        if n >= 2:
+            _fixtures_sync.pousser_depuis(autre, f"state/q{next(compteur)}.json", "{}\n")
+
+    gh.appels.clear()
+    gh.pendant = concurrent
+    _sans_trace(
+        capsys, "push refusé 3 fois : le dépôt mémoire avance plus vite que ce PC, "
+        "relancez la synchronisation",
+    )
 
 
 def test_sync_conflit_reel_message_clair(tmp_path, capsys, nu, gh):
