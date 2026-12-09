@@ -106,20 +106,39 @@ def test_init_complete_un_gitattributes_existant(capsys):
     )
 
 
-def test_sync_apres_init_sans_clone_message_actionnable(capsys, nu, gh):
+def test_sync_apres_init_clone_par_dessus_le_squelette(tmp_path, capsys, nu, gh):
+    _fixtures_sync.amorcer(tmp_path, nu)
     assert lancer_cli(capsys, "init")[0] == 0
-    code, out, err = lancer_cli(capsys, "sync")
-    assert code == 1 and out == ""
-    assert err == (
-        "memoire sync : le dossier mémoire existe sans être un clone git, mais ne contient que "
-        "l'arborescence vide de « memoire init » : supprimez-le, lancez « memoire sync » "
-        "(ou « memoire sync --pull-seul »), puis « memoire init »\n"
-    )
-    assert not re.search(r"[A-Za-z]:[\\/]|(?<![\w.])/(?:home|tmp|Users|var)/", err)
-    assert not (chemins.memoire() / ".git").exists()
-    shutil.rmtree(chemins.memoire())  # la consigne du message suffit
-    assert lancer_cli(capsys, "sync")[0] == 0
+    code, out, err = lancer_cli(capsys, "sync", "--pull-seul")
+    assert (code, err) == (0, "")
+    assert out.startswith("Synchronisation de la mémoire : clone mémoire créé, dépôt mémoire tiré")
     assert (chemins.memoire() / ".git").is_dir()
+    assert (chemins.memoire() / "state" / "p.json").read_text(encoding="utf-8") == '{"v": 0}\n'
+    assert lancer_cli(capsys, "init")[0] == 0  # `init` sur le clone fraîchement posé
+    assert (chemins.memoire() / "flags").is_dir()
+
+
+@pytest.mark.parametrize("extra", [".cache", "state/vide.json", "records/x/note.md", "dossier/f"])
+def test_sync_apres_init_plus_un_fichier_refus_sans_suppression(capsys, nu, gh, extra):
+    assert lancer_cli(capsys, "init")[0] == 0
+    fichier = chemins.memoire() / extra
+    fichier.parent.mkdir(parents=True, exist_ok=True)
+    fichier.write_bytes(b"")  # même un fichier vide est du contenu
+    avant = fichiers_memoire()
+    code, out, err = lancer_cli(capsys, "sync")
+    assert (code, out) == (1, "")
+    assert err.startswith("memoire sync : le dossier mémoire existe sans être un clone git : ")
+    assert fichiers_memoire() == avant
+    assert not (chemins.memoire() / ".git").exists()
+
+
+def test_sync_apres_init_gitattributes_modifie_refus(capsys, nu, gh):
+    assert lancer_cli(capsys, "init")[0] == 0
+    attributs = chemins.memoire() / ".gitattributes"
+    attributs.write_bytes(attributs.read_bytes() + b"*.png binary\n")
+    code, _, err = lancer_cli(capsys, "sync")
+    assert code == 1 and "déplacez son contenu" in err
+    assert attributs.read_bytes().endswith(b"*.png binary\n")
 
 
 def test_sync_apres_init_puis_ecriture_message_sans_suppression(capsys, nu, gh):

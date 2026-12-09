@@ -254,40 +254,51 @@ def _squelette_init(clone: Path) -> bool:
         raise exc  # dossier illisible : contenu inconnu, jamais qualifié de vide
 
     try:
-        parcours = list(os.walk(clone, onerror=_illisible, followlinks=False))
+        for dossier, sous, fichiers in os.walk(clone, onerror=_illisible, followlinks=False):
+            base = Path(dossier)
+            for nom in sous:
+                chemin = base / nom
+                if _est_lien(chemin) or chemin.relative_to(clone).as_posix() not in _DOSSIERS_INIT:
+                    return False
+            for nom in fichiers:
+                chemin = base / nom
+                if base != clone or nom != GITATTRIBUTES or _est_lien(chemin):
+                    return False
+                try:
+                    lignes = chemin.read_text(encoding="utf-8").splitlines()
+                except (OSError, UnicodeDecodeError):
+                    return False
+                if not {ligne.strip() for ligne in lignes} <= {"", *LIGNES_GITATTRIBUTES}:
+                    return False
     except OSError:
         return False
-    for dossier, sous, fichiers in parcours:
-        base = Path(dossier)
-        for nom in sous:
-            chemin = base / nom
-            if _est_lien(chemin) or chemin.relative_to(clone).as_posix() not in _DOSSIERS_INIT:
-                return False
-        for nom in fichiers:
-            chemin = base / nom
-            if base != clone or nom != GITATTRIBUTES or _est_lien(chemin):
-                return False
-            try:
-                lignes = chemin.read_text(encoding="utf-8").splitlines()
-            except (OSError, UnicodeDecodeError):
-                return False
-            if not {ligne.strip() for ligne in lignes} <= {"", *LIGNES_GITATTRIBUTES}:
-                return False
+    return True
+
+
+def _retirer_squelette(clone: Path) -> bool:
+    """Retire, sous verrou, le squelette de `memoire init` (revérifié sous verrou) ; faux, sans
+    rien supprimer d'utile, si le dossier contient autre chose. Seuls `os.rmdir` (refuse un dossier
+    non vide) et la suppression du `.gitattributes` standard sont employés : aucune perte."""
+    with _sous_verrou():
+        if not _squelette_init(clone):
+            return False
+        try:
+            (clone / GITATTRIBUTES).unlink(missing_ok=True)
+            for relatif in sorted(_DOSSIERS_INIT, key=len, reverse=True):  # enfants d'abord
+                with contextlib.suppress(FileNotFoundError):
+                    (clone / relatif).rmdir()
+        except OSError:
+            return False  # un dossier a reçu du contenu entre-temps : refus
     return True
 
 
 def cloner(clone: Path, depot: str) -> None:
     """Clone de `depot` dans `clone` (absent ou vide), HEAD sur `main` (né ou à naître).
 
-    Dossier non vide sans `.git` : refusé (jamais de fusion implicite), message selon son contenu.
+    Dossier non vide sans `.git` : refusé (jamais de fusion implicite), message selon son contenu ;
+    seul le squelette vide de `memoire init` est retiré (sous verrou), puis le clone est fait.
     """
-    if clone.exists() and any(clone.iterdir()):
-        if _squelette_init(clone):
-            raise ErreurGit(
-                "le dossier mémoire existe sans être un clone git, mais ne contient que "
-                "l'arborescence vide de « memoire init » : supprimez-le, lancez « memoire sync » "
-                "(ou « memoire sync --pull-seul »), puis « memoire init »"
-            )
+    if clone.exists() and any(clone.iterdir()) and not _retirer_squelette(clone):
         raise ErreurGit(
             "le dossier mémoire existe sans être un clone git : déplacez son contenu hors du "
             "dossier mémoire, lancez « memoire sync », puis remettez-le (sur un poste neuf, "

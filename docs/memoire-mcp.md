@@ -156,8 +156,9 @@ commite `state/`, `history/` et `flags/` (jamais `records/`), intègre par rebas
 le rebase est annulé et la commande sort avec le code 1. `--pull-seul` récupère sans pousser.
 Sur un poste neuf, lancez d'abord `memoire sync --pull-seul` (clone le dépôt privé), puis
 `memoire init` et les premières écritures. Un dossier mémoire non vide sans `.git` est refusé
-(aucune fusion implicite) : s'il ne contient que l'arborescence vide de `init`, supprimez-le puis
-relancez `memoire sync` ; sinon déplacez son contenu, synchronisez, puis remettez-le. Lancez `memoire sync` en quittant un PC puis en arrivant sur l'autre.
+(aucune fusion implicite), sauf s'il ne contient que l'arborescence vide de `init` (et son
+`.gitattributes` standard) : `memoire sync` la remplace alors par le clone ; sinon déplacez son
+contenu, synchronisez, puis remettez-le. Lancez `memoire sync` en quittant un PC puis en arrivant sur l'autre.
 
 ## Modèle `records.base` (facultatif, Obsidian Core)
 
