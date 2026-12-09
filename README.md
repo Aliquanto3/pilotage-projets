@@ -116,8 +116,8 @@ Le code (ce dépôt) et les données (le dépôt privé) sont deux dépôts sép
    quand même écrite à l'emplacement ci-dessus.
 
 7. **Mémoire des agents.** Sur un poste neuf, récupérez d'abord le dépôt privé, avant `init` et
-   toute écriture. Depuis le dépôt de développement, ajoutez `--group outils` aux commandes
-   (`uv run --group outils python …`) pour disposer de PyYAML.
+   toute écriture. Depuis le dépôt de développement, ajoutez le groupe de dépendances `outils` aux
+   commandes (option `--group` de `uv run`) pour disposer de PyYAML.
    ```powershell
    uv run python lancer.py memoire sync --pull-seul   # poste neuf : clone le dépôt privé
    uv run python lancer.py memoire init
