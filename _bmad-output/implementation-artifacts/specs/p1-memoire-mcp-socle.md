@@ -219,7 +219,7 @@ memoire-agents/
 
 - `skills/resume-context/SKILL.md` (≤ 60 lignes) :
   - Déclenchement explicite (`/resume-context`) ou début de reprise sur un projet.
-  - Appelle `memoire_context_pack` (MCP, sinon CLI `uv run --project <dépôt> --group outils --no-dev python
+  - Appelle `memoire_context_pack` (MCP, sinon CLI `uv run --directory <dépôt> --group outils --no-dev python
     lancer.py memoire context <projet>`, D-P1-6), compare la branche / `git status` avec le `State` retourné, résume en 5 points et
     dépose un `memoire_flag(kind="perime")` si un fait reçu contredit le code.
 - `skills/handoff/SKILL.md` (≤ 60 lignes) :
@@ -395,5 +395,5 @@ prime. Chaque point nomme la story qui le porte.
   rapide ; `mcp/` n'importe jamais `yaml`.
 
 ### P1.8 — skills et docs (D-P1-6)
-- Commande partout : `uv run --project <dépôt> --group outils --no-dev python lancer.py mcp`
+- Commande partout : `uv run --directory <dépôt> --group outils --no-dev python lancer.py mcp` (corrigé le 2026-12-09 : `--project` ne change pas de répertoire, `lancer.py` introuvable hors du dépôt)
   (et `… lancer.py memoire …` en repli CLI).
