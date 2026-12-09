@@ -78,8 +78,9 @@ class ErreurIO(ErreurStockage):
         super().__init__(f"{contexte} : écriture impossible : {type(exc).__name__}")
 
 
-# Chemin absolu entre parenthèses (`'memoire' (C:\\…) contient…`) : retiré des messages.
-_CHEMIN_ENTRE_PARENTHESES = re.compile(r" ?\((?:[A-Za-z]:)?[\\/][^()]*\)")
+# Chemin absolu entre parenthèses (`'memoire' (C:\\…) contient…`) : retiré des messages, y compris
+# s'il contient lui-même des parenthèses (`C:\\Program Files (x86)\\…`, un niveau).
+_CHEMIN_ENTRE_PARENTHESES = re.compile(r" ?\((?:[A-Za-z]:)?[\\/](?:[^()]|\([^()]*\))*\)")
 
 
 def message_configuration(exc: chemins.ErreurConfiguration) -> str:

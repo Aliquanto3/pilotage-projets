@@ -159,6 +159,25 @@ def test_config_illisible_message_sans_chemin(monkeypatch, capsys, gh, action):
         assert err.startswith("memoire sync : config.json : illisible (")
 
 
+@pytest.mark.parametrize(
+    "clone",
+    [
+        r"C:\Program Files (x86)\memoire",
+        r"\\serveur\partage (b)\memoire",
+        "/home/a (b)/memoire",
+    ],
+)
+def test_message_configuration_chemin_avec_parentheses(clone):
+    exc = chemins.ErreurConfiguration(f"'memoire' ({clone}) contient la racine locale : x")
+    assert stockage.message_configuration(exc) == "'memoire' contient la racine locale : x"
+
+
+def test_squelette_init_dossier_illisible_jamais_vide(tmp_path):
+    # Parcours en échec (ici un fichier à la place du dossier) : contenu inconnu, jamais « vide ».
+    (tmp_path / "memoire").write_text("donnée", encoding="utf-8")
+    assert sync_git._squelette_init(tmp_path / "memoire") is False
+
+
 def test_sync_memoire_contenant_la_racine_message_sans_chemin(monkeypatch, tmp_path, capsys, gh):
     monkeypatch.delenv(chemins.VARIABLE_RACINE)
     chemins.chemin_config().parent.mkdir(parents=True)

@@ -250,7 +250,14 @@ _DOSSIERS_INIT = frozenset({"state", "history", "flags", "records", "records/_gl
 def _squelette_init(clone: Path) -> bool:
     """Vrai si `clone` ne contient que ce que pose `memoire init` : dossiers vides et
     `.gitattributes` aux seules lignes requises (rien à perdre en le supprimant)."""
-    for dossier, sous, fichiers in os.walk(clone, followlinks=False):
+    def _illisible(exc: OSError) -> None:
+        raise exc  # dossier illisible : contenu inconnu, jamais qualifié de vide
+
+    try:
+        parcours = list(os.walk(clone, onerror=_illisible, followlinks=False))
+    except OSError:
+        return False
+    for dossier, sous, fichiers in parcours:
         base = Path(dossier)
         for nom in sous:
             chemin = base / nom
