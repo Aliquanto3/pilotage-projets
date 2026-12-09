@@ -17,11 +17,11 @@ Elle s'utilise de deux façons équivalentes : la CLI `lancer.py memoire …` et
 | Outil MCP | CLI | Effet |
 |---|---|---|
 | `memoire_context_pack` | `memoire context <projet> [--max-tokens N] [--json]` | contexte borné d'un projet |
-| `memoire_search` | `memoire search <requete> [--projet P] [--toutes-cles] [--couche C] [--max-tokens N] [--json]` | recherche plein texte |
+| `memoire_search` | `memoire search <requete> [--projet P] [--toutes-cles] [--couche C] [--inclure-flags] [--max-tokens N] [--json]` | recherche plein texte |
 | `memoire_state_update` | `memoire state <projet> --agent A --tache T --prochaine-action P [--branche B] [--blocage X]… [--fichier F]… [--source S]… [--ref type:ref]…` | remplace l'état du projet |
 | `memoire_history_append` | `memoire history <projet> --agent A --type T --titre X --resume R --evidence type:ref… [--raison R] [--annule ID]` | ajoute une entrée d'historique |
 | `memoire_flag` | `memoire flag <projet> --agent A --kind K --detail D --evidence type:ref… [--cible scope/slug]` | signale un manque, une péremption… |
-| (aucun) | `memoire init` | crée `state/`, `history/`, `records/_global/`, `flags/` (sur un poste neuf, lancer d'abord `memoire sync --pull-seul`) |
+| (aucun) | `memoire init` | crée `state/`, `history/`, `records/_global/`, `flags/` et `.gitattributes` (sur un poste neuf, lancer d'abord `memoire sync --pull-seul`) |
 | (aucun) | `memoire sync [--pull-seul]` | synchronise avec le dépôt privé |
 
 Détails, d'après les schémas d'entrée des outils :
@@ -29,8 +29,9 @@ Détails, d'après les schémas d'entrée des outils :
 - `projet` : `<org>/<nom>`, `<org>--<nom>`, `<nom>` seul ou `_global`.
 - `memoire_context_pack` : `projet` obligatoire ; `max_tokens` de 400 à 4000.
 - `memoire_search` : `requete` obligatoire (16 mots au plus) ; `projet`, `toutes_cles`
-  (booléen ; CLI `--toutes-cles`), `couche` (`state`, `history`, `records`, `flags` côté MCP ; la
-  CLI accepte `state`, `history`, `records`), `max_tokens`.
+  (booléen ; CLI `--toutes-cles`), `couche` (`state`, `history`, `records`, `flags`), `max_tokens`.
+  Les signalements sont exclus par défaut ; avec `couche` à `flags` (ou, en CLI, `--inclure-flags`)
+  ils figurent seulement dans `resultats`, jamais dans le texte cadré.
 - `memoire_state_update` : `projet`, `tache`, `prochaine_action` obligatoires ; `agent`, `branche`,
   `blocages`, `fichiers_touches`, `sources_explorees`, `refs` facultatifs.
 - `memoire_history_append` : `projet`, `type` (`decision`, `jalon`, `piege`, `abandon`), `titre`,
