@@ -25,7 +25,8 @@ de `clientInfo.name` ; sans lui, `AGENT_DEFAUT` (`autre`). Les champs serveur (`
 
 Erreurs (toutes dérivées de `ErreurMemoire`) : `ArgumentInvalide` (projet, bornes, forme),
 `MutationRefusee` (schéma, secret, collision, lien : rien n'est écrit), `Indisponible` (verrou
-tenu, index SQLite verrouillé, configuration ou disque, dont `stockage.ErreurIO`). Aucun message ne recopie une
+tenu, index SQLite verrouillé, configuration ou disque, dont `stockage.ErreurIO`). Aucun message
+ne recopie une
 valeur refusée.
 
 Packing et recherche restent dans `noyau.memoire.empaqueter_contexte` et `index.chercher` ; nonce
