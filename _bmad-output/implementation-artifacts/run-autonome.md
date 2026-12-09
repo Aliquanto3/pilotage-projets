@@ -53,12 +53,12 @@ Au plus 2 stories en développement à la fois, chacune dans son worktree.
 - Verrou `chemins.verrou_memoire()` : posé par P1.0, pris par P1.3 et P1.5.
 - Stockage `memoire/stockage.py` (P1.3) : `verrou()` non réentrant, pris par `sync` (P1.5) ; `sync` ignore les `*.tmp` de `state/` et `flags/` (écrits par `ecrire_atomique` et `creer_flag` hors verrou) ; lectures rendues en `Lecture(valeurs, omis)` ; erreurs `ErreurStockage`, `ErreurVerrou`, `ErreurCollision`, `ErreurLien` (lien ou jonction refusé même interne au clone).
 - Index (P1.4) : `index.chercher(requete, *, projet, toutes_cles, couche, inclure_flags, max_tokens)` → `{texte, tokens_estimes, resultats, omis: {raison: n}}`, `index.reindexer()` ; `records.lire_records(cle) -> Lecture` (appelé pour le projet puis `_global` par P1.6). P1.6 passe la même date du jour (`date.today()`) à `empaqueter_contexte` et à `chercher(aujourd_hui=…)`.
-- Signature de `memoire/api.py` (5 opérations, erreurs typées) : posée par P1.6, consommée par P1.7 et les skills.
+- API `memoire/api.py` (P1.6, fusionnée) : `context_pack(projet, *, max_tokens=1500)` → `{texte, tokens_estimes, inclus, omis: {raison: n}, flags_ouverts, tronque}` ; `search(requete, *, projet=None, toutes_cles=False, couche=None, max_tokens=1200)` → `{texte, tokens_estimes, resultats, omis}` ; `state_update(projet, *, tache, prochaine_action, agent="autre", branche, blocages, fichiers_touches, sources_explorees, refs)` → `{projet, ecrit}` ; `history_append(projet, *, type, titre, resume, evidence, agent="autre", raison, annule)` → `{projet, id}` ; `flag(projet, *, kind, detail, evidence, agent="autre", cible)` → `{projet, id}` ; preuve `{type, ref}` ; erreurs `ErreurMemoire` (`ArgumentInvalide`, `MutationRefusee`, `Indisponible`), `sqlite3.Error` déjà traduite en `Indisponible`. P1.7 traduit toute `ErreurMemoire` en `isError: true` (D-P1-3).
 
 ## Brief
 
 - **Tâche du run** : livrer le Palier 1 de la spec, `v0.8.0`.
-- **Intention courante** : V0 terminée (spec relue, #20 fusionnée, v0.7.0 publiée) ; V1, V2 et V3 fusionnées (P1.0 à P1.5) ; prochaine étape V4 (P1.6, Sonnet) après `/clear`.
+- **Intention courante** : V5 en fin de fusion (P1.6b fusionnée, P1.7 en CI après rebase) ; puis P1.6c et V6 (P1.8), release `v0.8.0`.
 - **Plan des vagues restantes** : V0 à V6 ci-dessous.
 - **Artefacts utiles** : `noyau/ids.py`, `noyau/cadrage.py` (`neutraliser`, `preambule`), `noyau/texte.py` (`est_suspect`), `noyau/schemas/` (modèle d'un validateur), `sync/depot.py` (discipline `isPrivate`), `chemins.py` (`ecrire_atomique`, `options_sans_fenetre`), `lancer.py`, `tests/test_imports.py`.
 - **Pièges rencontrés** : le reviewer consigne sa revue dans la spec, sur la branche de story : la lui interdire dans le prompt (revue rendue dans le rapport, consignée par l orchestrateur dans `reprise/revue-<id>.md`). Pour P1.2 : `texte_libre` laisse passer les caractères Cf (U+202E, U+200B), `cadrer_memoire` doit les neutraliser. Suite complète en local pendant la vague (demandée à tort à P1.0) : > 30 min et un faux échec de concurrence ; ne plus la demander aux agents, la CI la joue. Test instable : `test_memoire_stockage.py::test_concurrence_ids_distincts_rien_perdu_ni_entrelace` (1 échec sur 3 en local). `file_prs.py` lancé juste après un push saute la PR (« aucun contrôle ») : attendre que le run de CI soit créé avant de le lancer.
@@ -77,7 +77,7 @@ Au plus 2 stories en développement à la fois, chacune dans son worktree.
 | V2 | P1.2 ★ · P1.3 | P1.2 ← P1.1 ; P1.3 ← P1.1 ; P1.3 ← P1.0 | P1.2 `noyau/cadrage.py`, `noyau/memoire.py`, `tests/test_noyau_memoire.py`, `tests/test_cadrage*.py` ; P1.3 `memoire/stockage.py`, `tests/test_memoire_stockage.py` |
 | V3 | P1.4 · P1.5 ★ | P1.4 ← P1.2 ; P1.4 ← P1.3 ; P1.5 ← P1.3 | P1.4 `memoire/index.py`, `tests/test_memoire_index.py` ; P1.5 `memoire/sync_git.py`, `tests/test_memoire_sync.py` |
 | V4 | P1.6 | P1.6 ← P1.4 ; P1.6 ← P1.5 | `memoire/api.py`, `memoire/cli.py`, `lancer.py` (`memoire`, docstring C1), `README.md` (sous-commande), `tests/test_memoire_cli.py` |
-| V5 | P1.7 ★ | P1.7 ← P1.6 | `mcp/protocole.py`, `mcp/outils.py`, `mcp/cli.py`, `lancer.py` (`mcp`), `tests/test_mcp_stdio.py` |
+| V5 | P1.7 ★ · P1.6b | P1.7 ← P1.6 ; P1.6b ← P1.6 | P1.6b `memoire/stockage.py`, `tests/test_memoire_stockage.py` ; P1.7 `mcp/protocole.py`, `mcp/outils.py`, `mcp/cli.py`, `lancer.py` (`mcp`), `tests/test_mcp_stdio.py` |
 | V6 | P1.8 | P1.8 ← P1.7 | `skills/resume-context/SKILL.md`, `skills/handoff/SKILL.md`, `docs/memoire-mcp.md`, `README.md`, `AGENTS.md` (commandes) |
 | après run | P1.9 (humaine) | P1.9 ← P1.8 | création du dépôt privé `memoire-agents`, `depot_memoire` dans `config.json`, recette sur 2 agents ou plus |
 
@@ -90,7 +90,8 @@ Stories :
 - **P1.5 ★** sync Git séquentielle : clone initial, `.gitattributes` (`merge=union`), `isPrivate` double *fail-closed*, `pull --rebase --autostash`, `rebase --abort` sur conflit, `add` limité, 3 essais sur `non-fast-forward` (dépôts nus sous `tmp_path`, `gh` doublé).
 - **P1.6** `api.py` (5 opérations) et CLI `lancer.py memoire init|context|search|state|history|flag|sync`.
 - **P1.7 ★** serveur MCP `stdio` stdlib : handshake, `tools/list`, `tools/call`, erreurs JSON-RPC, borne 256 Kio, journal d'erreurs, sous-processus réel dans les tests.
-- **P1.8** 2 skills portables (≤ 60 lignes, MCP puis repli CLI), `docs/memoire-mcp.md` (config des 5 agents, `records.base` Obsidian), README.
+- **P1.8** 2 skills portables (≤ 60 lignes, MCP puis repli CLI), `docs/memoire-mcp.md` (config des 5 agents, `records.base` Obsidian), README. Documenter que `inclus` rend `records/<scope>/<slug>` alors que `cible` de `memoire_flag` attend `<scope>/<slug>` (revue P1.7).
+- **P1.6b** (suivi, hors vague) stabilité du stockage sous Windows : `test_memoire_stockage.py::test_concurrence_ids_distincts_rien_perdu_ni_entrelace` instable (`ErreurLien` « chemin hors de sa racine », piste `Path.resolve()` et noms courts 8.3, à vérifier), et `OSError` à l ouverture du verrou à rendre en `ErreurVerrou` (code 1). Fichiers : `memoire/stockage.py`, `tests/test_memoire_stockage.py` (et `chemins.joindre_sous` si la cause y est). Se range en V5 à côté de P1.7 (fichiers disjoints).
 
 `v0.8.0` est tagué après la fusion de P1.8 (V6).
 
@@ -156,3 +157,38 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-08 10:04 · P1.5 · review · passe 1 : 2 Important corrigés (verrou pendant le réseau, rebase en cours) ; passe 2 lancée · bd8e7d4
 - 2026-12-08 10:10 · P1.5 · review · passe 2 : aucun Important, 1 Nit corrigé · bdff113
 - 2026-12-08 19:22 · P1.5 · fusion · #26 MERGED · 170c045
+- 2026-12-08 19:48 · P1.6 · dev · lancé (Sonnet, worktree pilotage-p1-6) · 5756940
+- 2026-12-08 19:55 · P1.6 · dev · fini (299 tests ciblés verts ; test_lancer.py::test_cinq_sous_commandes à réaligner, hors liste autorisée) · 3379aa1
+- 2026-12-08 19:55 · P1.6 · second-avis · lancé · 3379aa1
+- 2026-12-08 19:59 · P1.6 · second-avis · 0 high, 1 medium, 3 low (reprise/second-avis-p1-6.md) · 3379aa1
+- 2026-12-08 19:59 · P1.6 · review · lancée (Opus) · 3379aa1
+- 2026-12-08 20:04 · P1.6 · review · passe 1 : 1 Important corrigé (erreur SQLite non typée), 3 Nit corrigés ; passe 2 lancée · 672deca
+- 2026-12-08 20:08 · P1.6 · review · passe 2 : aucun Important, prête ; PR attend l'accord sur tests/test_lancer.py · 672deca
+- 2026-12-08 20:08 · P1.6 · attente humaine · réalignement de test_lancer.py::test_cinq_sous_commandes (hors liste autorisée) · 672deca
+- 2026-12-08 20:22 · P1.6 · décision · accord de l'utilisateur : test_lancer réaligné ; story de suivi P1.6b ajoutée · 56d6de0
+- 2026-12-08 20:22 · P1.6 · PR · #28 ouverte, CI en attente · 56d6de0
+- 2026-12-08 20:40 · P1.6 · CI · verte (PR #28) · 56d6de0
+- 2026-12-08 20:40 · P1.6 · fusion · #28 MERGED · 31ee274
+- 2026-12-08 20:41 · P1.7 · dev · lancé (Opus, worktree pilotage-p1-7) · 31ee274
+- 2026-12-08 20:41 · P1.6b · dev · lancé (Sonnet, worktree pilotage-p1-6b) · 31ee274
+- 2026-12-08 20:46 · P1.6b · dev · fini (cause : resolve() en forme étendue \?\ sur fichier tenu ; 20 passages verts ; chemins.joindre_sous touché) · 2964e95
+- 2026-12-08 20:46 · P1.6b · second-avis · lancé · 2964e95
+- 2026-12-08 20:49 · P1.6b · second-avis · 0 high, 2 medium, 4 low (reprise/second-avis-p1-6b.md) · 2964e95
+- 2026-12-08 20:49 · P1.6b · review · lancée (Opus) · 2964e95
+- 2026-12-08 20:49 · P1.7 · dev · fini (169 tests ciblés verts, 3 sous-processus réels ; params non objet → -32600) · 94c98af
+- 2026-12-08 20:49 · P1.7 · second-avis · lancé · 94c98af
+- 2026-12-08 20:52 · P1.7 · second-avis · 0 high, 2 medium, 3 low (reprise/second-avis-p1-7.md) · 94c98af
+- 2026-12-08 20:52 · P1.7 · review · lancée (Opus) · 94c98af
+- 2026-12-08 20:57 · P1.7 · review · passe 1 : 1 Important corrigé (format de cible du flag), 4 Nit corrigés ; passe 2 lancée · eb8b027
+- 2026-12-08 20:57 · P1.6b · review · passe 1 : 2 Important corrigés (retrait du préfixe conditionnel, asymétrie de records) ; passe 2 lancée · 287d4bd
+- 2026-12-08 20:57 · P1.6c · report · instabilité de test_memoire_index (database is locked sur PRAGMA WAL) et resolve() non normalisés dans index, sync_git, sync/depot : story de suivi après V5 · 287d4bd
+- 2026-12-08 21:02 · P1.7 · review · passe 2 : aucun Important, 1 Nit corrigé ; prête · e049cbc
+- 2026-12-08 21:02 · P1.7 · PR · #29 ouverte, CI en attente · e049cbc
+- 2026-12-08 21:03 · P1.6b · review · passe 2 : aucun Important, prête · 287d4bd
+- 2026-12-08 21:04 · P1.6b · PR · #30 ouverte, CI en attente · 287d4bd
+- 2026-12-08 · P1.7 · CI · rouge (PR #29) : 1 échec, test_memoire_stockage::test_concurrence_ids_distincts_rien_perdu_ni_entrelace, l instabilité corrigée par P1.6b · e049cbc
+- 2026-12-08 · P1.6b · CI · verte (PR #30) · 287d4bd
+- 2026-12-09 · run · blocked · arrêt du PC dans la nuit après 21:04 ; reprise · 31ee274
+- 2026-12-09 05:30 · P1.6b · fusion · #30 MERGED · 7181dc4
+- 2026-12-09 05:31 · P1.7 · PR · rebasée sur main (179 tests ciblés verts), CI relancée · c722834
+- 2026-12-09 05:31 · P1.6c · dev · lancé (Sonnet, worktree pilotage-p1-6c) · 7181dc4

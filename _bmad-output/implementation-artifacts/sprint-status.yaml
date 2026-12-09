@@ -122,7 +122,9 @@ development_status:
   p1-3-stockage-memoire: done
   p1-4-index-sqlite-fts5: done
   p1-5-sync-git-memoire: done
-  p1-6-api-et-cli-memoire: backlog
-  p1-7-serveur-mcp-stdio: backlog
+  p1-6-api-et-cli-memoire: done  # PR #28
+  p1-6b-stockage-stabilite-windows: done  # PR #30  # suivi de la revue P1.6 : test de concurrence instable (ErreurLien, resolve 8.3), OSError du verrou en code 1
+  p1-6c-index-stabilite-windows: backlog  # suivi revue P1.6b : database is locked sur PRAGMA WAL (index._ouvrir), resolve() non normalises dans index, sync_git, sync/depot
+  p1-7-serveur-mcp-stdio: review  # PR #29
   p1-8-skills-portables-et-docs-v0-8-0: backlog
   p1-9-recette-multi-agents-humaine: backlog
