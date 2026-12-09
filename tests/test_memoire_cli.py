@@ -422,6 +422,36 @@ def test_verrou_tenu_donne_indisponible_et_code_1_rien_d_ecrit(capsys):
     assert [f for f in fichiers_memoire() if not f.endswith(".lock")] == []
 
 
+_CHEMIN_ABSOLU = re.compile(r"[A-Za-z]:[\\/]|(?<![\w.])/(?:home|tmp|Users|var|private)/")
+
+
+def test_erreur_disque_donne_indisponible_sans_chemin_et_code_1(capsys):
+    """Audit P1 : `stockage.ErreurIO` devient `Indisponible` (pas `MutationRefusee`)."""
+    racine = chemins.memoire()
+    (racine / "state" / f"{PROJET}.json").mkdir(parents=True)  # un dossier à la place
+    (racine / "history" / f"{PROJET}.jsonl").mkdir(parents=True)
+    (racine / "flags").write_text("pas un dossier", encoding="utf-8")
+    preuve = [{"type": "note", "ref": "x"}]
+    appels = (
+        ("state", lambda: api.state_update(LONG, tache="t", prochaine_action="a")),
+        ("history", lambda: api.history_append(
+            LONG, type="jalon", titre="t", resume="r", evidence=preuve)),
+        ("flag", lambda: api.flag(LONG, kind="manque", detail="d", evidence=preuve)),
+    )
+    for prefixe, appel in appels:
+        with pytest.raises(api.Indisponible) as erreur:
+            appel()
+        assert str(erreur.value).startswith(f"{prefixe} : écriture impossible : ")
+        assert not _CHEMIN_ABSOLU.search(str(erreur.value))
+    code, out, err = lancer_cli(
+        capsys, "flag", LONG, "--agent", "humain", "--kind", "manque", "--detail", "d",
+        "--evidence", "note:x",
+    )
+    assert code == 1 and out == ""
+    assert err.startswith("memoire : flag : écriture impossible : ") and err.count("\n") == 1
+    assert not _CHEMIN_ABSOLU.search(err) and "Traceback" not in err
+
+
 def test_index_sqlite_verrouille_donne_indisponible_et_code_1(capsys):
     fiche("_global", "journal", "Journal", "mémoire")
     assert lancer_cli(capsys, "search", "memoire")[0] == 0  # crée l'index

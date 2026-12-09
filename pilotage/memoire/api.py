@@ -25,7 +25,7 @@ de `clientInfo.name` ; sans lui, `AGENT_DEFAUT` (`autre`). Les champs serveur (`
 
 Erreurs (toutes dérivées de `ErreurMemoire`) : `ArgumentInvalide` (projet, bornes, forme),
 `MutationRefusee` (schéma, secret, collision, lien : rien n'est écrit), `Indisponible` (verrou
-tenu, index SQLite verrouillé, configuration ou disque). Aucun message ne recopie une
+tenu, index SQLite verrouillé, configuration ou disque, dont `stockage.ErreurIO`). Aucun message ne recopie une
 valeur refusée.
 
 Packing et recherche restent dans `noyau.memoire.empaqueter_contexte` et `index.chercher` ; nonce
@@ -80,7 +80,7 @@ def _lire[T](operation) -> T:
     """Exécute une lecture ; les erreurs de stockage deviennent des erreurs typées."""
     try:
         return operation()
-    except stockage.ErreurVerrou as exc:
+    except (stockage.ErreurVerrou, stockage.ErreurIO) as exc:
         raise Indisponible(str(exc)) from None
     except (stockage.ErreurStockage, ids.ErreurId) as exc:
         raise ArgumentInvalide(str(exc)) from None
@@ -93,7 +93,7 @@ def _lire[T](operation) -> T:
 def _ecrire(operation) -> None:
     try:
         operation()
-    except stockage.ErreurVerrou as exc:
+    except (stockage.ErreurVerrou, stockage.ErreurIO) as exc:
         raise Indisponible(str(exc)) from None
     except (stockage.ErreurStockage, ErreurValidation) as exc:
         raise MutationRefusee(str(exc)) from None
@@ -223,7 +223,7 @@ def _avec_id_frais(objet: dict, ecrire) -> None:
         except stockage.ErreurCollision as exc:
             if essai == _ESSAIS_ID - 1:
                 raise MutationRefusee(str(exc)) from None
-        except stockage.ErreurVerrou as exc:
+        except (stockage.ErreurVerrou, stockage.ErreurIO) as exc:
             raise Indisponible(str(exc)) from None
         except (stockage.ErreurStockage, ErreurValidation) as exc:
             raise MutationRefusee(str(exc)) from None
