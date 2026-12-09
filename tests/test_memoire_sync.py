@@ -329,6 +329,17 @@ def test_commit_limite_a_state_history_flags_sans_tmp_ni_records(nu, gh):
     assert (m / "state" / "p.json.tmp").is_file()
 
 
+def test_flag_vide_orphelin_retire_et_jamais_commite(nu, gh):
+    sync_git.synchroniser()
+    m = clone()
+    poser(m, "flags/vide.json", "")
+    poser(m, "flags/plein.json", "{}\n")
+    resultat = sync_git.synchroniser()
+    assert (resultat.commit, resultat.pousse) == (True, True)
+    assert not (m / "flags" / "vide.json").exists()
+    assert arbre(nu) == [".gitattributes", "flags/plein.json"]
+
+
 def test_suppression_d_un_fichier_suivi_est_commitee(nu, gh):
     sync_git.synchroniser()
     poser(clone(), "flags/f1.json", "{}\n")

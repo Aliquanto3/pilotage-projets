@@ -561,6 +561,7 @@ def synchroniser(*, pull_seul: bool = False) -> Resultat:
         if not pull_seul:
             _ecrire_gitattributes(clone)
             refuser_liens(clone)
+            stockage.retirer_flags_vides()  # jamais de flag vide commité
             resultat.commit = commiter(clone)
         if resultat.tire:
             integrer(clone)
