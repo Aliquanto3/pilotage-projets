@@ -421,8 +421,9 @@ def _creer_exclusif(final: Path, contenu: str) -> None:
 def retirer_flags_vides() -> int:
     """À appeler SOUS `verrou()` : retire les `flags/*.json` de taille nulle et rend leur nombre.
 
-    La création d'un flag se fait sous verrou : un fichier vide vu sous verrou est la réservation
-    `O_EXCL` d'un processus mort avant `os.replace`. Ni lien ni dossier n'est touché ; une erreur
+    La création d'un flag se fait sous verrou ; seul le repli sans `os.link` de `_creer_exclusif`
+    pose une réservation vide (`O_EXCL`) : un fichier vide vu sous verrou est donc celle d'un
+    processus mort avant `os.replace`. Ni lien ni dossier n'est touché ; une erreur
     d'E/S laisse le fichier (il restera omis à la lecture, jamais commité s'il est vide).
     """
     try:
