@@ -124,6 +124,7 @@ Le code (ce dépôt) et les données (le dépôt privé) sont deux dépôts sép
    uv run python lancer.py memoire context proprio/projet [--max-tokens 1500] [--json]
    uv run python lancer.py memoire search "mémoire" [--projet proprio/projet] [--couche records] [--toutes-cles] [--json]
    uv run python lancer.py memoire sync [--pull-seul]   # dépôt privé `depot_memoire`
+   uv run --project <dépôt> --group outils --no-dev python lancer.py mcp   # serveur MCP stdio (5 outils memoire_*)
    ```
    `--max-tokens` : de 400 à 4000. Une mutation qui porte un secret, ou une `history` sans
    `--evidence`, est refusée (code non nul) avant toute écriture. Codes : 0 succès, 1 refus,

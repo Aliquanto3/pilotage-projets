@@ -7,7 +7,7 @@ import lancer
 from tests.test_imports import RACINE_DEPOT
 
 
-def test_six_sous_commandes():
+def test_sept_sous_commandes():
     assert list(lancer.SOUS_COMMANDES) == [
         "scan",
         "sync",
@@ -15,6 +15,7 @@ def test_six_sous_commandes():
         "installer-reglages",
         "rapport",
         "memoire",
+        "mcp",
     ]
 
 
