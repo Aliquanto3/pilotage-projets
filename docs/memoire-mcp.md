@@ -29,8 +29,9 @@ Détails, d'après les schémas d'entrée des outils :
 - `projet` : `<org>/<nom>`, `<org>--<nom>`, `<nom>` seul ou `_global`.
 - `memoire_context_pack` : `projet` obligatoire ; `max_tokens` de 400 à 4000.
 - `memoire_search` : `requete` obligatoire (16 mots au plus) ; `projet`, `toutes_cles`
-  (booléen ; CLI `--toutes-cles`), `couche` (`state`, `history`, `records`, `flags`), `max_tokens`.
-  Les signalements sont exclus par défaut ; avec `couche` à `flags` (ou, en CLI, `--inclure-flags`)
+  (booléen ; CLI `--toutes-cles`), `couche` (`state`, `history`, `records`, `flags`),
+  `inclure_flags` (booléen, faux par défaut ; CLI `--inclure-flags`), `max_tokens`.
+  Les signalements sont exclus par défaut ; avec `inclure_flags` à vrai (ou `couche` à `flags`)
   ils figurent seulement dans `resultats`, jamais dans le texte cadré.
 - `memoire_state_update` : `projet`, `tache`, `prochaine_action` obligatoires ; `agent`, `branche`,
   `blocages`, `fichiers_touches`, `sources_explorees`, `refs` facultatifs.
@@ -156,8 +157,9 @@ commite `state/`, `history/` et `flags/` (jamais `records/`), intègre par rebas
 le rebase est annulé et la commande sort avec le code 1. `--pull-seul` récupère sans pousser.
 Sur un poste neuf, lancez d'abord `memoire sync --pull-seul` (clone le dépôt privé), puis
 `memoire init` et les premières écritures. Un dossier mémoire non vide sans `.git` est refusé
-(aucune fusion implicite) : s'il ne contient que l'arborescence vide de `init`, supprimez-le puis
-relancez `memoire sync` ; sinon déplacez son contenu, synchronisez, puis remettez-le. Lancez `memoire sync` en quittant un PC puis en arrivant sur l'autre.
+(aucune fusion implicite), sauf s'il ne contient que l'arborescence vide de `init` (et d'un
+`.gitattributes` vide ou limité aux lignes qu'écrit `init`) : `memoire sync` la remplace alors par le clone ; sinon déplacez son
+contenu, synchronisez, puis remettez-le. Lancez `memoire sync` en quittant un PC puis en arrivant sur l'autre.
 
 ## Modèle `records.base` (facultatif, Obsidian Core)
 

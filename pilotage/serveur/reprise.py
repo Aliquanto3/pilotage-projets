@@ -296,10 +296,10 @@ def _dossiers_git(clone: Path) -> tuple[Path, Path] | None:
     """(dossier git du clone, dossier commun) ; worktree suivi par `.git` fichier. Hors racine
     GitHub ou illisible : None."""
     point = clone / ".git"
-    racine = chemins.racine_github().resolve()
+    racine = chemins.resolu_normalise(chemins.racine_github())
     if point.is_dir():  # jonction ou lien suivis : la cible doit rester sous la racine
         try:
-            vrai = point.resolve()
+            vrai = chemins.resolu_normalise(point)
         except (OSError, ValueError):
             return None
         return (vrai, vrai) if racine in vrai.parents else None
@@ -307,9 +307,9 @@ def _dossiers_git(clone: Path) -> tuple[Path, Path] | None:
     if not contenu or not contenu.startswith("gitdir:"):
         return None
     try:
-        gitdir = (clone / contenu[len("gitdir:"):].strip()).resolve()
+        gitdir = chemins.resolu_normalise(clone / contenu[len("gitdir:"):].strip())
         commun_brut = _lire_fin(gitdir / "commondir")
-        commun = (gitdir / commun_brut.strip()).resolve() if commun_brut else gitdir
+        commun = chemins.resolu_normalise(gitdir / commun_brut.strip()) if commun_brut else gitdir
     except (OSError, ValueError):
         return None
     for dossier in (gitdir, commun):
@@ -492,7 +492,7 @@ def _reprise(corps: bytes) -> Reponse:
         return _sans_commande(RAISON_PAS_CLONE)
     try:
         _cite(dossier)
-        _cite(chemins.briefs().resolve())  # refus avant toute écriture
+        _cite(chemins.resolu_normalise(chemins.briefs()))  # refus avant toute écriture
     except _Refus as exc:
         return Reponse(400, erreur=str(exc))
     id_, chemin = ecrire_brief(projet, session, dossier, pc)

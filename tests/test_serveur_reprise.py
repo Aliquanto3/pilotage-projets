@@ -351,6 +351,45 @@ def test_worktree_hors_racine_ignore(scanne, tmp_path):
     assert reprise._commits(clone, "story/x") == ""
 
 
+def _etendre_resolve_si(monkeypatch, condition):
+    """`Path.resolve` rend la forme étendue `\\\\?\\` pour les chemins que `condition` désigne."""
+    reel = Path.resolve
+
+    def etendu(self, *args, **kwargs):
+        resolu = reel(self, *args, **kwargs)
+        return Path(chr(92) * 2 + "?" + chr(92) + str(resolu)) if condition(self) else resolu
+
+    monkeypatch.setattr(Path, "resolve", etendu)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+@pytest.mark.parametrize("cote", ["racine", "depot"])
+def test_commits_tolerent_un_seul_cote_en_forme_etendue(scanne, monkeypatch, cote):
+    principal = scanne / "demo"
+    preparer_depot(principal)
+    clone = faux_worktree(scanne / "_worktrees" / "demo-x", principal, branche="story/x")
+    racine = chemins.racine_github()
+    if cote == "racine":
+        _etendre_resolve_si(monkeypatch, lambda p: p == racine)
+    else:
+        _etendre_resolve_si(monkeypatch, lambda p: p != racine)
+    for depot in (principal, clone):  # dossier `.git` direct, puis worktree (gitdir, commondir)
+        assert reprise._commits(depot, "story/x").splitlines()[1] == "0123456 Story 5.4 : reprise"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="préfixe étendu propre à Windows")
+def test_forme_etendue_ne_rend_pas_le_hors_racine_acceptable(scanne, tmp_path, monkeypatch):
+    ailleurs = tmp_path / "hors-racine"
+    preparer_depot(ailleurs)
+    racine = chemins.racine_github()
+    _etendre_resolve_si(monkeypatch, lambda p: p == racine)
+    assert reprise._commits(ailleurs, "story/x") == ""
+    clone = scanne / "wt"
+    clone.mkdir()
+    (clone / ".git").write_text(f"gitdir: {ailleurs / '.git'}\n", "utf-8")
+    assert reprise._commits(clone, "story/x") == ""
+
+
 def test_pas_clone_ici(serveur):
     ecrire_etat("pc-autre", AUTRE, projet="ailleurs")
     statut, objet = poster(serveur, {"projet": "ailleurs", "session": AUTRE, "pc": "pc-autre"})

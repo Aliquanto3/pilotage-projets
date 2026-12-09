@@ -286,6 +286,25 @@ def test_flag_meme_id_collision_et_fichier_intact():
     assert _fichiers() == [f"flags/{_id(1)}.json"]  # aucun .tmp
 
 
+def test_flag_vide_orphelin_retire_a_la_creation_meme_id_compris():
+    dossier = chemins.memoire() / "flags"
+    dossier.mkdir(parents=True)
+    (dossier / f"{_id(1)}.json").write_bytes(b"")  # réservation d'un processus mort
+    (dossier / f"{_id(2)}.json").write_bytes(b"")
+    (dossier / "note.txt").write_bytes(b"")  # pas un flag : intact
+    stockage.creer_flag(_flag(1, detail="neuf"))
+    assert _fichiers() == [f"flags/{_id(1)}.json", "flags/note.txt"]
+    assert stockage.lister_flags().valeurs[0]["detail"] == "neuf"
+
+
+def test_flag_non_vide_jamais_retire_par_la_purge():
+    stockage.creer_flag(_flag(1))
+    (chemins.memoire() / "flags" / f"{_id(2)}.json").write_text("{cassé", encoding="utf-8")
+    with stockage.verrou():
+        assert stockage.retirer_flags_vides() == 0
+    assert _fichiers() == [f"flags/{_id(1)}.json", f"flags/{_id(2)}.json"]
+
+
 def test_flag_secret_refuse_sans_rien_creer():
     with pytest.raises(ErreurStockage, match="secret probable"):
         stockage.creer_flag(_flag(1, detail=JETON))

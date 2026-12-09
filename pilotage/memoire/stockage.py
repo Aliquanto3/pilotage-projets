@@ -418,6 +418,32 @@ def _creer_exclusif(final: Path, contenu: str) -> None:
             temporaire.unlink(missing_ok=True)
 
 
+def retirer_flags_vides() -> int:
+    """À appeler SOUS `verrou()` : retire les `flags/*.json` de taille nulle et rend leur nombre.
+
+    La création d'un flag se fait sous verrou ; seul le repli sans `os.link` de `_creer_exclusif`
+    pose une réservation vide (`O_EXCL`) : un fichier vide vu sous verrou est donc celle d'un
+    processus mort avant `os.replace`. Ni lien ni dossier n'est touché ; une erreur
+    d'E/S laisse le fichier (il restera omis à la lecture, jamais commité s'il est vide).
+    """
+    try:
+        dossier = _chemin("flags")
+    except ErreurLien:
+        return 0
+    if not dossier.is_dir():
+        return 0
+    retires = 0
+    for fichier in dossier.glob("*.json"):
+        try:
+            if fichier.is_symlink() or not fichier.is_file() or fichier.stat().st_size != 0:
+                continue
+            fichier.unlink()
+            retires += 1
+        except OSError:
+            continue
+    return retires
+
+
 def creer_flag(objet: dict) -> None:
     """Valide puis crée `flags/<id>.json` de façon exclusive ; `ErreurCollision` si l'id existe.
 
@@ -439,6 +465,7 @@ def creer_flag(objet: dict) -> None:
             final.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:  # `flags` est un fichier, disque plein…
             raise ErreurIO("flag", exc) from None
+        retirer_flags_vides()  # orphelins d'un processus mort avant `os.replace`
         try:
             _creer_exclusif(final, contenu)
         except FileExistsError:

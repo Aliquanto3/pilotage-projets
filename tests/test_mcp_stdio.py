@@ -197,6 +197,33 @@ def test_search_couche_flags_en_sous_processus_resultats_sans_texte_libre():
     assert sans_flags["structuredContent"]["resultats"] == []  # défaut : flags exclus
 
 
+def test_search_inclure_flags_en_sous_processus_resultats_sans_texte_libre():
+    reponses = lancer_serveur(
+        *initialisation("Claude Code"),
+        ligne(appel(1, "memoire_flag", {
+            "projet": LONG, "kind": "manque", "detail": "Documenter la girafe violette",
+            "evidence": [{"type": "note", "ref": "revue"}],
+        })),
+        ligne(appel(2, "memoire_search", {
+            "requete": "girafe", "projet": LONG, "inclure_flags": True,
+        })),
+        ligne(appel(3, "memoire_search", {
+            "requete": "girafe", "projet": LONG, "inclure_flags": False,
+        })),
+        ligne(appel(4, "memoire_search", {
+            "requete": "girafe", "projet": LONG, "inclure_flags": "oui",
+        })),
+    )
+    cree, avec, sans, invalide = (resultat(r) for r in reponses[1:])
+    id_flag = cree["structuredContent"]["id"]
+    assert avec["isError"] is False
+    assert [r["doc_id"] for r in avec["structuredContent"]["resultats"]] == [f"flags/{id_flag}"]
+    assert "girafe" not in avec["content"][0]["text"]
+    assert "Documenter" not in avec["content"][0]["text"]
+    assert sans["isError"] is False and sans["structuredContent"]["resultats"] == []
+    assert invalide["isError"] is True  # schéma : booléen exigé
+
+
 def test_sous_processus_robustesse_erreurs_lots_et_fin_de_flux():
     sorties = lancer_serveur(
         b"{pas du json\n",
