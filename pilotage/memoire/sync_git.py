@@ -163,7 +163,9 @@ def _pause() -> float:
 def est_prive(depot: str) -> bool:
     """Vrai seulement si `gh` répond `{"isPrivate": true}` pour `depot` (échec fermé)."""
     try:
-        resultat = _executeur(["repo", "view", depot, "--json", "isPrivate"], DELAI_GH_S)
+        resultat = _executeur(
+            ["repo", "view", f"github.com/{depot}", "--json", "isPrivate"], DELAI_GH_S
+        )
     except Exception:  # noqa: BLE001 (toute erreur de la frontière vaut refus)
         return False
     if resultat is None or resultat.returncode != 0:
@@ -409,31 +411,35 @@ def integrer(clone: Path) -> None:
     """Local, sous verrou : `git rebase --autostash origin/main` (après `recuperer`).
 
     Rebase en conflit : `rebase --abort`, puis `ConflitSync` (le clone reste sur ses commits).
-    Autostash réappliqué en conflit (git sort 0) : fichiers remis à `HEAD`, modifications
-    locales gardées dans le stash, puis `ConflitSync`.
+    Autostash réappliqué en conflit (git sort 0, ou non nul hors rebase selon la version) :
+    fichiers remis à `HEAD`, modifications locales gardées dans le stash, puis `ConflitSync`.
     """
     distant = f"refs/remotes/origin/{BRANCHE}"
     if not _a_ref(clone, "HEAD"):  # clone d'un dépôt vide qu'un autre PC a rempli depuis
         git_ok(["checkout", "--quiet", "-B", BRANCHE, distant], clone)
         return
     resultat = git(["rebase", "--quiet", "--autostash", distant], clone)
-    if resultat.returncode == 0:
-        conflits = _non_fusionnes(clone)
-        if conflits:
-            _remettre_a_head(clone, conflits)
-            git_ok(["reset", "--quiet"], clone)
-            raise ConflitSync(
-                "conflit entre les modifications locales et le dépôt mémoire : elles sont "
-                "gardées dans le stash git du clone (git stash list)"
-            )
-        return
-    if _rebase_en_cours(clone):
+    if resultat.returncode != 0 and _rebase_en_cours(clone):
         git_ok(["rebase", "--abort"], clone)
         raise ConflitSync(
             "conflit entre ce PC et le dépôt mémoire : rebase abandonné, commit local conservé, "
             "résolution manuelle nécessaire dans le clone"
         )
-    raise ErreurGit("git rebase a échoué : clone mémoire invalide")
+    try:
+        conflits = _non_fusionnes(clone)
+    except ErreurGit:
+        if resultat.returncode == 0:
+            raise
+        conflits = []
+    if conflits:
+        _remettre_a_head(clone, conflits)
+        git_ok(["reset", "--quiet"], clone)
+        raise ConflitSync(
+            "conflit entre les modifications locales et le dépôt mémoire : elles sont "
+            "gardées dans le stash git du clone (git stash list)"
+        )
+    if resultat.returncode != 0:
+        raise ErreurGit("git rebase a échoué : clone mémoire invalide")
 
 
 def a_pousser(clone: Path) -> bool:
