@@ -11,7 +11,8 @@ Fichier d'état de l'orchestrateur, à relire en premier après chaque `/clear`.
 | Périmètre | Epics | Note |
 |---|---|---|
 | Dans le run | Palier 1 (P1.0 à P1.8) | socle `memoire-agents` : noyau, stockage, index FTS5, sync Git, CLI, serveur MCP `stdio`, 2 skills, docs |
-| Hors run | Palier 2, Palier 3, Epic 6 | P1.9 recette réelle multi-agents (humaine) ; 6.x dépendent de l'utilisateur |
+| Dans le run (sprint 11) | Epic 6 (6.4 partie A) | jeu de démo et mode démo du serveur ; relecture de la spec P2 en lecture seule |
+| Hors run | Palier 2, Palier 3, Epic 6 (sauf 6.4 A) | P1.9 recette réelle multi-agents (humaine) ; 6.x dépendent de l'utilisateur |
 
 Au plus 2 stories en développement à la fois, chacune dans son worktree.
 
@@ -34,6 +35,7 @@ Au plus 2 stories en développement à la fois, chacune dans son worktree.
 ## Autorisations de l'utilisateur
 
 - 2026-12-08 : découpage, plafond de 2, `REVIEW.md`, release `v0.7.0` en préalable, `v0.8.0` en fin de palier.
+- 2026-12-20 : lancer en autonomie tout ce qui ne dépend pas de l'utilisateur (sprint 11).
 - Héritées du 2026-11-14 : pousser `story/*` et `chore/etat-run-*`, ouvrir les PR, fusionner après CI verte et revue ; publication du runtime dans le dépôt de configuration.
 - **Interdit** : `sync.ps1 restaurer` ou `installer-reglages` sur ce PC, toucher `~/.claude/settings.json`, la config MCP des agents installés, `portfolio.json` ou le topic `ai-portfolio` ; créer le dépôt privé `memoire-agents` (fait par l'utilisateur en P1.9).
 - Une décision qui touche la sécurité, le protocole MCP ou un AD [ADOPTED] attend son accord (`attente humaine`).
@@ -59,6 +61,7 @@ Au plus 2 stories en développement à la fois, chacune dans son worktree.
 
 - **Tâche du run** : livrer le Palier 1 de la spec, `v0.8.0`.
 - **Intention courante** : run Palier 1 terminé, `v0.8.0` publiée. Reste hors run : P1.9 (humaine : dépôt privé `memoire-agents`, `depot_memoire`, recette multi-agents). Suivis : `serveur/reprise.py` (resolve non normalisés), suppression des branches distantes fusionnées (accord).
+- **Intention courante** : sprint 11 (2026-12-20) : 6.4 partie A, puis relecture de la spec P2 ; le reste de l'epic 6, 2.1, 3.5 et P1.9 attend l'utilisateur. Avant : run Palier 1 terminé, `v0.8.0` publiée. Reste hors run : P1.9 (humaine : dépôt privé `memoire-agents`, `depot_memoire`, recette multi-agents). Suivis : `serveur/reprise.py` (resolve non normalisés), phrase d AGENTS.md sur `uv run` sans `--all-groups` (inexacte), suppression des branches distantes fusionnées (accord).
 - **Plan des vagues restantes** : V0 à V6 ci-dessous.
 - **Artefacts utiles** : `noyau/ids.py`, `noyau/cadrage.py` (`neutraliser`, `preambule`), `noyau/texte.py` (`est_suspect`), `noyau/schemas/` (modèle d'un validateur), `sync/depot.py` (discipline `isPrivate`), `chemins.py` (`ecrire_atomique`, `options_sans_fenetre`), `lancer.py`, `tests/test_imports.py`.
 - **Pièges rencontrés** : le reviewer consigne sa revue dans la spec, sur la branche de story : la lui interdire dans le prompt (revue rendue dans le rapport, consignée par l orchestrateur dans `reprise/revue-<id>.md`). Pour P1.2 : `texte_libre` laisse passer les caractères Cf (U+202E, U+200B), `cadrer_memoire` doit les neutraliser. Suite complète en local pendant la vague (demandée à tort à P1.0) : > 30 min et un faux échec de concurrence ; ne plus la demander aux agents, la CI la joue. Test instable : `test_memoire_stockage.py::test_concurrence_ids_distincts_rien_perdu_ni_entrelace` (1 échec sur 3 en local). `file_prs.py` lancé juste après un push saute la PR (« aucun contrôle ») : attendre que le run de CI soit créé avant de le lancer.
@@ -94,6 +97,16 @@ Stories :
 - **P1.6b** (suivi, hors vague) stabilité du stockage sous Windows : `test_memoire_stockage.py::test_concurrence_ids_distincts_rien_perdu_ni_entrelace` instable (`ErreurLien` « chemin hors de sa racine », piste `Path.resolve()` et noms courts 8.3, à vérifier), et `OSError` à l ouverture du verrou à rendre en `ErreurVerrou` (code 1). Fichiers : `memoire/stockage.py`, `tests/test_memoire_stockage.py` (et `chemins.joindre_sous` si la cause y est). Se range en V5 à côté de P1.7 (fichiers disjoints).
 
 `v0.8.0` est tagué après la fusion de P1.8 (V6).
+
+## Sprint 11 — epic 6, partie automatisable (`v0.8.x`)
+
+| Vague | Stories en parallèle | Après | Fichiers ou écrans touchés |
+|---|---|---|---|
+| V1 | 6.4 | 6.4 ← 4.11 | `outils/jeu_demo.py`, `outils/LISEZMOI.md`, `pilotage/chemins.py` (`mode_demo`), modules du serveur qui lancent la synchro d'ouverture, Scan et Sync, `tests/test_jeu_demo.py` ; aucun fichier de `pilotage/web/` |
+
+- **6.4** partie A seulement (spec `specs/6-4-recette-appli.md`, base `v0.5.0` : réaligner sur le code `v0.8.1`, écarts rendus dans le rapport). Partie B humaine, après fusion.
+- En parallèle, sans code : relecture de `specs/p2-migration-curation-pr.md` contre le code (sous-agent Opus, lecture seule), rendue dans `reprise/relecture-spec-p2.md` ; questions dans `decisions-a-confirmer.md`.
+- Hors run, à l'utilisateur : 2.1 (gestes à confirmer), 3.5 (tâche planifiée sur chaque PC), 6.1 (300 cas à étiqueter, jeu déjà extrait), 6.2 (banc sur le portable cible), 6.3, 6.4 B, 6.5, P1.9.
 
 ## Journal
 
@@ -225,3 +238,14 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-09 · audit · fusion · #36 MERGED (stabilisation P1 après audit externe) · c6069a1
 - 2026-12-09 10:25 · suivi audit · fusion · #37 MERGED (squelette d init toléré par sync, flags vides, chemins de reprise, inclure_flags MCP) · 7579c95
 - 2026-12-09 10:25 · run · décision · version corrective 0.8.1 (PR #36 et #37) · 7579c95
+- 2026-12-20 09:59 · run · décision · sprint 11 ouvert : 6.4 partie A et relecture de la spec P2 · 3400533
+- 2026-12-20 10:00 · 6.4 · dev · lancé (Sonnet, worktree pilotage-6-4, partie A) · 3400533
+- 2026-12-20 10:07 · P2 · décision · relecture de la spec rendue (reprise/relecture-spec-p2.md), D-P2-1 à D-P2-16 proposées · 3400533
+- 2026-12-20 10:09 · 6.4 · dev · fini (33 tests ciblés verts ; 6 écarts spec/code au rapport) · 9c5b6e3
+- 2026-12-20 10:11 · 6.4 · second-avis · 0 high, 0 medium, 7 low (reprise/second-avis-6-4.md) · 9c5b6e3
+- 2026-12-20 10:22 · 6.4 · review · passe 1 : 1 medium corrigé (mutex réel lu en démo), 1 nit · 1ba1299
+- 2026-12-20 10:22 · 6.4 · PR · #39 ouverte, CI en attente · 1ba1299
+- 2026-12-20 10:22 · 6.4 · review · passe 2 lancée (correctif seul) · 1ba1299
+- 2026-12-20 11:00 · 6.4 · review · passe 2 : 1 medium corrigé (test : os.environ.pop interdit par test_isolement, CI rouge run 50607036765) · 9ae49b5
+- 2026-12-20 11:00 · 6.4 · CI · rouge sur 1ba1299 (test_isolement), verte sur 9ae49b5 · 9ae49b5
+- 2026-12-20 11:00 · 6.4 · fusion · #39 MERGED (partie A) ; partie B humaine · 42f53db

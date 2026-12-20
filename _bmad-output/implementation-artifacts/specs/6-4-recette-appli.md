@@ -49,7 +49,7 @@ Responsive ; DESIGN § Layout & Spacing (budget de hauteur, grille). Base : `v0.
 ### Contenu des variantes
 | Variante | Contenu |
 |---|---|
-| `accueil` | État du Flux 1, aucun bandeau. 12 projets : Attend 3 (`choix` avec *quoi*, attente vieillissante commencée la veille 22:47 sur `pc-b` ; `test` avec *quoi* ; « à qualifier » sans *quoi*) ; À relancer 3 (arrêtée, sans nouvelles de `pc-b`, pause à revoir) ; Tourne 1 ; Rien à faire 5 (4 stables, 1 en pause). Sessions : une reprenable sur ce PC, une seulement sur `pc-b` (brief, avec note de reprise sur deux lignes), un projet à plusieurs sessions reprenables, un sans session, un non cloné ici. Messages : un « en attente de synchro », un « déposé », un « lu par pc-b à 08:12 ». |
+| `accueil` | État du Flux 1, aucun bandeau. 12 projets : Attend 3 (`choix` avec *quoi*, attente vieillissante commencée la veille 22:47 sur `pc-a` — livré : les trois attentes sur `pc-a`, une attente ne comptant que si sa session est vivante ; `test` avec *quoi* ; « à qualifier » sans *quoi*) ; À relancer 3 (arrêtée, sans nouvelles de `pc-b`, pause à revoir) ; Tourne 1 ; Rien à faire 5 (4 stables, 1 en pause). Sessions : une reprenable sur ce PC, une seulement sur `pc-b` (brief, avec note de reprise sur deux lignes), un projet à plusieurs sessions reprenables, un sans session, un non cloné ici. Messages : un « en attente de synchro », un « déposé », un « lu par pc-b à 08:12 ». |
 | `echecs` | `accueil` plus : alertes « synchro abandonnée (conflit de rebase) » et « opération rejetée (champ pause) » ; un dépôt « à classer » et un chantier sans projet ; trois *quoi* piégés : `<img src=x onerror="document.title='XSS'">`, `javascript:document.title='XSS'`, `"><svg onload="document.title='XSS'">` (jamais `alert`, qui bloquerait le navigateur) ; un *quoi* et une note de reprise de 300 caractères sans espace. |
 
 ### Tests (`tests/test_jeu_demo.py`, ciblés)
@@ -147,3 +147,10 @@ Légende des largeurs : **L** = 1366 × 768, **É** = 700 px, **L+É** = les deu
 2. A1 sous 10 s sur chaque PC ; A2 et les temps du tiroir relevés.
 3. Toutes les lignes de A à E à OK, ou couvertes par un correctif fusionné puis rejouées.
 4. Compte rendu consigné, sans donnée réelle.
+
+## Livraison de la partie A (2026-12-20, PR #39)
+Écarts acceptés en revue (base `v0.8.1`) : attentes portées par `pc-a` ; `POST /api/rapport` en 503
+en démo (le rapport lance `git`) ; commande de lancement avec `COMPUTERNAME=pc-a`, `--port 47616`
+et `uv run --group outils` ; variante `echecs` étendue à `projet-m` … `projet-q` (un *quoi* est
+borné à 200 caractères) ; cycle de synchro neutre en démo. Les réponses attendues font foi dans
+`corrige.md` du jeu construit.
