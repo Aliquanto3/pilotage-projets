@@ -239,3 +239,4 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-09 10:25 · suivi audit · fusion · #37 MERGED (squelette d init toléré par sync, flags vides, chemins de reprise, inclure_flags MCP) · 7579c95
 - 2026-12-09 10:25 · run · décision · version corrective 0.8.1 (PR #36 et #37) · 7579c95
 - 2026-12-20 09:59 · run · décision · sprint 11 ouvert : 6.4 partie A et relecture de la spec P2 · 3400533
+- 2026-12-20 10:00 · 6.4 · dev · lancé (Sonnet, worktree pilotage-6-4, partie A) · 3400533
