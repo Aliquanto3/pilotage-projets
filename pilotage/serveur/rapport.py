@@ -12,7 +12,9 @@ import webbrowser
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from pilotage import chemins
 from pilotage.rapport import generation
+from pilotage.serveur import enfants
 from pilotage.serveur.routes import Reponse
 
 _NOM_PAGE = re.compile(r"semaine-[0-9]{4}-W[0-9]{2}\.html")
@@ -47,6 +49,8 @@ def rapport(parametres: dict[str, str], corps: bytes) -> Reponse:
     del parametres
     if corps:
         return Reponse(400, erreur="corps refusé")
+    if chemins.mode_demo():  # la génération lit `donnees/` par `git` : aucun processus en démo
+        return Reponse(503, erreur=enfants.MESSAGE_DEMO)
     if not _verrou.acquire(blocking=False):
         return Reponse(
             409, donnees={"type": "rapport", "etat": "deja_en_cours"}, erreur="déjà en cours"
