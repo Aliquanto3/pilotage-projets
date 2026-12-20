@@ -7,9 +7,11 @@ processus. Les processus (`Popen`, `subprocess`) sont remplacés par des doubles
 import http.client
 import importlib.util
 import json
+import os
 import re
 import socket
 import subprocess
+import sys
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,6 +21,7 @@ import pytest
 from pilotage import chemins
 from pilotage.noyau import schemas
 from pilotage.scan import inventaire, processus
+from pilotage.scan import verrou as impl_verrou
 from pilotage.serveur import cli, enfants, mutations, rapport, relance, routes, suivi
 from pilotage.serveur import etat as serveur_etat
 
@@ -35,7 +38,11 @@ QUOI_PIEGES = (
 
 
 @pytest.fixture(autouse=True)
-def reinitialise():
+def reinitialise(monkeypatch, tmp_path):
+    # mutex propre au test : un vrai scan ou une vraie synchro du poste ne fausse rien
+    monkeypatch.setenv(
+        impl_verrou.VARIABLE_NOM, rf"Local\pilotage-test-demo-{abs(hash(str(tmp_path)))}"
+    )
     enfants.reinitialiser()
     relance.reinitialiser()
     yield
@@ -405,6 +412,19 @@ def test_demo_lancer_ne_lance_rien(accueil, aucun_processus):
     assert enfants.lire_cycle() == enfants.CYCLE_NEUTRE | {"dernier": None}
     assert aucun_processus == []
     assert not (chemins.attente() / "journal").exists()  # rien n'est même noté
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="mutex nommé : Windows seulement")
+def test_demo_cycle_neutre_meme_si_le_mutex_est_pris(accueil):
+    with impl_verrou.Verrou() as pris:  # un vrai cycle du poste tient le mutex
+        assert pris.acquis
+        assert enfants.lire_cycle() == enfants.CYCLE_NEUTRE | {"dernier": None}
+    with impl_verrou.Verrou():
+        os.environ.pop(chemins.VARIABLE_DEMO)  # hors démo : cycle externe vu comme avant
+        try:
+            assert enfants.lire_cycle()["origine"] == "externe"
+        finally:
+            os.environ[chemins.VARIABLE_DEMO] = "1"
 
 
 def test_demo_type_inconnu_reste_refuse(accueil):

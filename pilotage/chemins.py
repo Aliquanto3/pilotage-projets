@@ -203,8 +203,9 @@ def racine_surchargee() -> bool:
 def mode_demo() -> bool:
     """Mode démo de l'appli (story 6.4) : `PILOTAGE_DEMO=1` **et** `PILOTAGE_RACINE_LOCALE` posée.
 
-    Sans racine surchargée la variable est ignorée, sans erreur : le mode démo ne peut pas
-    toucher les vraies données. Le serveur ne lance alors aucun processus (scan, synchro, rapport).
+    Sans racine surchargée la variable est ignorée, sans erreur. La racine surchargée n'est pas
+    comparée à la vraie : c'est `outils/jeu_demo.py` qui refuse d'y construire un jeu.
+    Le serveur ne lance alors aucun processus (scan, synchro, rapport).
     """
     return os.environ.get(VARIABLE_DEMO) == "1" and _racine_surchargee() is not None
 

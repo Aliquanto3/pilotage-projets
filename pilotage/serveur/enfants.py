@@ -55,7 +55,8 @@ def lire_cycle() -> dict:
     type_, dernier = _etat
     if type_ is not None:
         return {"en_cours": True, "type": type_, "origine": "appli", "dernier": dernier}
-    if verrou.occupe():
+    # En démo, un vrai scan ou une vraie synchro du poste n'est pas un cycle du jeu (story 6.4).
+    if not chemins.mode_demo() and verrou.occupe():
         return {"en_cours": True, "type": None, "origine": "externe", "dernier": dernier}
     return {"en_cours": False, "type": None, "origine": None, "dernier": dernier}
 
