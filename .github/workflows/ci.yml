@@ -10,7 +10,49 @@ permissions:
   contents: read
 
 jobs:
+  # CI allégée (2026-12-20) : une PR ou un push dont tous les fichiers sont « sans code » (SANS_CODE,
+  # hors EXCEPTIONS) saute la suite complète et ne joue que le job `sans-code`. Au moindre doute (lancement manuel,
+  # nouvelle branche, historique introuvable, liste vide), tout tourne. Un fichier de code, de
+  # configuration ou de workflow touché : tout tourne, comme avant.
+  changements:
+    name: Fichiers touchés
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.tri.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Trier les fichiers modifiés
+        id: tri
+        shell: bash
+        env:
+          EVENEMENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          AVANT: ${{ github.event.before }}
+          # Expressions régulières étendues, appliquées au chemin de chaque fichier modifié.
+          SANS_CODE: '^(_bmad-output/|docs/|README\.md$)'
+          EXCEPTIONS: '\.(py|pyi|ts|tsx|js|mjs|cjs|ps1|psm1|sh|bat|cmd)$'
+        run: |
+          fichiers=""
+          if [ "$EVENEMENT" = pull_request ]; then
+            fichiers=$(git diff --no-renames --name-only "origin/$BASE...HEAD") || fichiers=""
+          elif [ "$EVENEMENT" = push ] && [ -n "$AVANT" ] && [ "$AVANT" != 0000000000000000000000000000000000000000 ]; then
+            fichiers=$(git diff --no-renames --name-only "$AVANT" "$GITHUB_SHA") || fichiers=""
+          fi
+          code=true
+          if [ -n "$fichiers" ]; then
+            printf '%s\n' "$fichiers"
+            code=$(printf '%s\n' "$fichiers" | awk '$0 !~ ENVIRON["SANS_CODE"] || (ENVIRON["EXCEPTIONS"] != "" && $0 ~ ENVIRON["EXCEPTIONS"]) { c = 1 } END { print (c ? "true" : "false") }')
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   tests:
+    needs: changements
+    if: ${{ !cancelled() && (needs.changements.result != 'success' || needs.changements.outputs.code != 'false') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,3 +65,17 @@ jobs:
         run: uv run pytest -q --tb=short
         env:
           PILOTAGE_EXIGER_NODE: "1"
+
+  # PR sans code : test de publication (dépôt public, aucune donnée personnelle ni chemin
+  # utilisateur, `_bmad-output/` compris) et cohérence de la doc des skills (README, docs/).
+  sans-code:
+    name: Contrôles des fichiers sans code
+    needs: changements
+    if: needs.changements.outputs.code == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Publication et doc des skills
+        run: uv run --all-groups --locked pytest -q --tb=short tests/test_publication.py tests/test_skills.py
