@@ -7,7 +7,6 @@ processus. Les processus (`Popen`, `subprocess`) sont remplacés par des doubles
 import http.client
 import importlib.util
 import json
-import os
 import re
 import socket
 import subprocess
@@ -415,16 +414,12 @@ def test_demo_lancer_ne_lance_rien(accueil, aucun_processus):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="mutex nommé : Windows seulement")
-def test_demo_cycle_neutre_meme_si_le_mutex_est_pris(accueil):
+def test_demo_cycle_neutre_meme_si_le_mutex_est_pris(accueil, monkeypatch):
     with impl_verrou.Verrou() as pris:  # un vrai cycle du poste tient le mutex
         assert pris.acquis
         assert enfants.lire_cycle() == enfants.CYCLE_NEUTRE | {"dernier": None}
-    with impl_verrou.Verrou():
-        os.environ.pop(chemins.VARIABLE_DEMO)  # hors démo : cycle externe vu comme avant
-        try:
-            assert enfants.lire_cycle()["origine"] == "externe"
-        finally:
-            os.environ[chemins.VARIABLE_DEMO] = "1"
+        monkeypatch.delenv(chemins.VARIABLE_DEMO)  # hors démo : cycle externe vu comme avant
+        assert enfants.lire_cycle()["origine"] == "externe"
 
 
 def test_demo_type_inconnu_reste_refuse(accueil):
