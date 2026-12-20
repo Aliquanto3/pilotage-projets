@@ -249,3 +249,4 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-20 11:00 · 6.4 · review · passe 2 : 1 medium corrigé (test : os.environ.pop interdit par test_isolement, CI rouge run 50607036765) · 9ae49b5
 - 2026-12-20 11:00 · 6.4 · CI · rouge sur 1ba1299 (test_isolement), verte sur 9ae49b5 · 9ae49b5
 - 2026-12-20 11:00 · 6.4 · fusion · #39 MERGED (partie A) ; partie B humaine · 42f53db
+- 2026-12-20 11:19 · run · décision · version 0.9.0 (6.4 partie A, PR #39), demandée par l'utilisateur · f78d921
