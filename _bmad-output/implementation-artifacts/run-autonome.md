@@ -242,3 +242,4 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-20 10:00 · 6.4 · dev · lancé (Sonnet, worktree pilotage-6-4, partie A) · 3400533
 - 2026-12-20 10:07 · P2 · décision · relecture de la spec rendue (reprise/relecture-spec-p2.md), D-P2-1 à D-P2-16 proposées · 3400533
 - 2026-12-20 10:09 · 6.4 · dev · fini (33 tests ciblés verts ; 6 écarts spec/code au rapport) · 9c5b6e3
+- 2026-12-20 10:11 · 6.4 · second-avis · 0 high, 0 medium, 7 low (reprise/second-avis-6-4.md) · 9c5b6e3
