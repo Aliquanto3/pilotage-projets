@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cahier de recette 6.4</title>
+<meta name="claude:search" content="Cahier de recette de l'appli pilotage-projets (story 6.4, partie B) : une liste de contrôle à suivre pendant la recette, bloc par bloc (accueil, tiroir, reprise, messages, réglages). On coche OK ou KO, on chronomètre les parcours, on note navigateur, taille de fenêtre et constat, puis on copie le compte rendu en Markdown. Aussi appelé plan de test, checklist de recette ou procès-verbal de test.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Sora:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--fond:light-dark(#F6F8FB,#0F1318);--surface:light-dark(#FFFFFF,#161B22);--alt:light-dark(#ECF0F5,#1E242C);
+--trait:light-dark(#CED5DF,#333B46);--texte:light-dark(#121821,#E8ECF2);--att:light-dark(#4F5A68,#A3ADBA);
+--prim:light-dark(#1D5BC2,#8DB0F7);--prim-doux:light-dark(#E1EAFA,#1A2742);--or:light-dark(#8A5F00,#E3C26B);--or-doux:light-dark(#FBF1D6,#3A3112);
+--ok:light-dark(#1B7043,#8CC7A0);--ok-doux:light-dark(#E2F1E8,#15291D);--ko:light-dark(#B3261E,#EE8C84);--ko-doux:light-dark(#FCE4E1,#3B1C1A);
+--focus:light-dark(#1F5FD1,#9EC0FF);--encre:#1A2742;--sur-encre:#FFFFFF;--sur-encre-att:#C3CEDD}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--fond);color:var(--texte);font:16px/1.55 'Atkinson Hyperlegible',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,system-ui,sans-serif;line-height:1.1;margin:0}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header{background:var(--encre);color:var(--sur-encre)}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{color:var(--sur-encre-att);margin:8px 0 0;max-width:70ch}
+.meta{display:flex;flex-wrap:wrap;gap:12px 20px;margin-top:20px}
+.meta label{display:grid;gap:4px;font-size:14px;color:var(--sur-encre-att)}
+.meta input{background:#0F1A30;color:#fff;border:1px solid #3B4A66;border-radius:8px;padding:10px;font:16px 'Atkinson Hyperlegible',sans-serif;min-height:44px}
+.bilan{margin-top:24px;display:grid;gap:10px}
+.barre{display:flex;height:28px;border-radius:8px;overflow:hidden;background:#2E394D}
+.barre span{display:block;height:100%;transition:width .3s}
+.barre .b-ok{background:#8CC7A0}.barre .b-ko{background:#EE8C84}
+.chiffres{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px}
+.chiffres b{font-family:Sora,sans-serif;font-size:28px;margin-right:6px}
+.c-ok b{color:#8CC7A0}.c-ko b{color:#EE8C84}.c-af b{color:#fff}
+.outils{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--trait);background:var(--surface);color:var(--texte);cursor:pointer}
+header button{background:#E8ECF2;color:#0F1318;border:0;font-weight:700}
+header button.sec{background:transparent;color:#fff;border:1px solid #67717E}
+header button[aria-pressed=true]{background:#8DB0F7;color:#0A1733}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+nav.scroll{display:flex;gap:8px;overflow-x:auto;padding:12px max(5vw,16px);background:var(--surface);border-bottom:1px solid var(--trait)}
+nav a{flex:none;color:var(--prim);text-decoration:none;font-weight:700;padding:8px 12px;border-radius:8px;background:var(--prim-doux)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+.prep{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+.prep h2,section h2{font-size:clamp(24px,3vw,32px)}
+.prep ul{margin:12px 0 0;padding-left:20px}.prep li{margin:4px 0}
+pre{overflow-x:auto;background:var(--alt);border:1px solid var(--trait);border-radius:8px;padding:12px;margin:8px 0 0;font:14px/1.5 ui-monospace,Consolas,monospace}
+.code{position:relative}.code button{position:absolute;top:6px;right:6px;min-height:36px;padding:0 10px;font-size:14px}
+code{overflow-wrap:anywhere;font:0.92em ui-monospace,Consolas,monospace;background:var(--alt);padding:1px 4px;border-radius:4px}
+header code{background:#0F1A30;color:#E8ECF2}
+.note-rouge{border-left:4px solid var(--or);background:var(--or-doux);padding:10px 14px;border-radius:0 8px 8px 0;margin-top:12px}
+section{border-top:1px solid var(--trait)}
+section h2 small{font:16px 'Atkinson Hyperlegible',sans-serif;color:var(--att);margin-left:8px}
+.ligne{background:var(--surface);border:1px solid var(--trait);border-radius:12px;padding:16px;margin-top:14px;display:grid;gap:12px}
+.ligne[hidden]{display:none}
+.tete{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.tete h3{font-size:22px}
+.pas{font-size:14px;padding:2px 10px;border-radius:999px;background:var(--alt);color:var(--att)}
+.pas.demo{background:var(--prim-doux);color:var(--prim)}.pas.vraies{background:var(--or-doux);color:var(--or)}
+.ga{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 24px}
+.ga div span{display:block;font-size:14px;color:var(--att)}
+.chk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px;border-radius:10px;background:var(--alt);border-left:5px solid var(--trait)}
+.chk[data-s=ok]{border-left-color:var(--ok);background:var(--ok-doux)}
+.chk[data-s=ko]{border-left-color:var(--ko);background:var(--ko-doux)}
+.lab{font-weight:700;min-width:5.5em}
+.seg{display:inline-flex}
+.seg button{border-radius:0;min-width:56px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
+.seg button[data-v=ok][aria-pressed=true]{background:var(--ok);color:var(--surface);border-color:var(--ok)}
+.seg button[data-v=ko][aria-pressed=true]{background:var(--ko);color:var(--surface);border-color:var(--ko)}
+.chk input,.chk select{font:16px 'Atkinson Hyperlegible',sans-serif;min-height:44px;padding:0 10px;border:1px solid var(--trait);border-radius:8px;background:var(--surface);color:var(--texte)}
+.chrono{display:inline-flex;align-items:center;gap:6px}
+.chrono input{width:5.5em}
+.chrono input.trop{border:2px solid var(--ko);color:var(--ko);font-weight:700}
+.go.marche{background:var(--or);color:var(--surface);border-color:var(--or)}
+.chk .vp{width:9em}.chk .col{width:13em}.chk .note{flex:1 1 220px}
+#confirme,#repli{margin-top:12px;background:#0F1A30;border:1px solid #3B4A66;border-radius:8px;padding:12px}
+#confirme[hidden],#repli[hidden]{display:none}
+#repli textarea{width:100%;height:180px;font:14px ui-monospace,Consolas,monospace;background:#0b1424;color:#fff;border:0}
+footer{color:var(--att);font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="in">
+  <h1>Cahier de recette 6.4</h1>
+  <p>Partie B de la story 6.4 : jouer chaque ligne, cocher OK ou KO, chronométrer les parcours, puis copier le compte rendu dans <code>_bmad-output/implementation-artifacts/recette/6-4-&lt;date&gt;.md</code>. Le dépôt est public : aucun nom de projet réel ni <i>quoi</i> réel dans les constats.</p>
+  <div class="meta">
+   <label for="f-date">Date de la recette<input id="f-date" type="date"></label>
+   <label for="f-ver">Version testée<input id="f-ver" value="v0.9.0"></label>
+   <label for="f-jeu">Jeu construit à<input id="f-jeu" type="time"></label>
+  </div>
+  <div class="bilan" aria-live="polite">
+   <div class="barre" aria-hidden="true"><span class="b-ok" id="b-ok"></span><span class="b-ko" id="b-ko"></span></div>
+   <div class="chiffres"><span class="c-ok"><b id="n-ok">0</b>OK</span><span class="c-ko"><b id="n-ko">0</b>KO</span><span class="c-af"><b id="n-af">0</b>à faire</span></div>
+  </div>
+  <div class="outils">
+   <button type="button" id="copier">Copier le compte rendu</button>
+   <button type="button" class="sec filtre" data-f="tout" aria-pressed="true">Tout</button>
+   <button type="button" class="sec filtre" data-f="af" aria-pressed="false">À faire</button>
+   <button type="button" class="sec filtre" data-f="ko" aria-pressed="false">KO seulement</button>
+   <button type="button" class="sec" id="raz">Tout effacer</button>
+  </div>
+  <div id="confirme" role="alertdialog" aria-label="Confirmer l'effacement" hidden>
+   <p style="margin:0 0 10px">Effacer toutes les saisies de ce cahier ? Elles ne sont gardées que dans ce navigateur.</p>
+   <button type="button" id="raz-oui">Effacer</button> <button type="button" class="sec" id="raz-non">Annuler</button>
+  </div>
+  <div id="repli" hidden><p style="margin:0 0 8px">Copie refusée par le navigateur : sélectionnez le texte puis Ctrl+C.</p><textarea id="repli-txt" aria-label="Compte rendu en Markdown" readonly></textarea></div>
+ </div>
+</header>
+<nav class="scroll" aria-label="Sections"><a href="#prep">Préparation</a><a href="#bloc-A">A. Accueil</a><a href="#bloc-B">B. Tiroir</a><a href="#bloc-C">C. Reprise</a><a href="#bloc-D">D. Messages</a><a href="#bloc-E">E. Réglages</a></nav>
+
+<div class="band" id="prep"><div class="in prep">
+ <div>
+  <h2>Préparation</h2>
+  <ul>
+   <li>Edge et Chrome à jour ; thèmes clair et sombre (thème du système).</li>
+   <li><b>L</b> = 1366 × 768 : portable de cette définition, fenêtre maximisée, sinon émulation DevTools. Noter <code>innerWidth × innerHeight</code>.</li>
+   <li><b>É</b> = 700 px de large, hauteur pleine (demi-fenêtre à côté du terminal). Noter <code>innerWidth</code>.</li>
+   <li><b>Chronomètre</b> : départ au premier affichage de l'accueil, arrêt quand les trois listes sont dites à voix haute (qui attend et son <i>quoi</i>, qui relancer, qui est stable). Une réponse fausse ou oubliée fait échouer l'essai.</li>
+   <li>Sur le jeu de démo, seul le premier essai par largeur compte : après lui, le jeu est connu.</li>
+   <li>Lignes <span class="pas vraies">vraies</span> : l'appli réelle, lancée comme d'habitude. Lignes <span class="pas demo">accueil</span> ou <span class="pas demo">echecs</span> : le jeu de démo.</li>
+  </ul>
+  <p class="note-rouge">Depuis la livraison de la partie A : les trois projets en attente sont portés par <code>pc-a</code> (ce PC), <code>pc-b</code> est sans nouvelles depuis la veille. Les réponses justes sont dans <code>corrige.md</code>, à la racine du jeu.</p>
+ </div>
+ <div>
+  <h2>Jeu de démo</h2>
+  <p style="margin:12px 0 0">1. Construire le jeu juste avant la recette (dossier absent ou vide). Pour la variante pièges, remplacer <code>accueil</code> par <code>echecs</code>.</p>
+  <div class="code"><pre id="cmd1">Set-Location "$HOME\Documents\GitHub\pilotage-projets"
+Remove-Item -Recurse -Force "$env:TEMP\recette-accueil" -ErrorAction SilentlyContinue
+uv run python outils/jeu_demo.py "$env:TEMP\recette-accueil" --variante accueil</pre><button type="button" class="cp" data-c="cmd1">Copier</button></div>
+  <p style="margin:12px 0 0">2. Lancer l'appli de démo avec la commande que le script affiche à la fin (port 47616, <code>PILOTAGE_DEMO=1</code>, <code>COMPUTERNAME=pc-a</code>), dans un nouveau terminal. Scan, Sync et Rapport y répondent « Désactivé en démo. » : c'est attendu.</p>
+  <p style="margin:12px 0 0">3. Lire les réponses attendues :</p>
+  <div class="code"><pre id="cmd2">Get-Content "$env:TEMP\recette-accueil\corrige.md"</pre><button type="button" class="cp" data-c="cmd2">Copier</button></div>
+ </div>
+</div></div>
+
+<main id="blocs"></main>
+
+<footer class="band"><div class="in">Source : spec <code>specs/6-4-recette-appli.md</code>, partie B. Les saisies restent dans ce navigateur seulement : copiez le compte rendu à la fin de chaque séance. Un KO ouvre un correctif (<code>specs/r-&lt;id&gt;.md</code>) avant la v1 ; A1 au-dessus de 10 s rouvre le budget de hauteur.</div></footer>
+
+<script>
+{
+const BLOCS=[
+ ['A','Accueil',[
+  {id:'A1',l:'L',d:'vraies',g:"Ouvrir l'appli, chronométrer le Flux 1. PC allumé du matin, l'autre PC ayant travaillé la veille. Une fois sur chaque PC.",a:"Moins de 10 s, réponses justes (vérifiées ensuite sur l'écran). Noter seulement le temps, le PC et le nombre de projets par colonne.",t:1,max:10,col:1,ess:['L · PC 1','L · PC 2']},
+  {id:'A2',l:'É',d:'vraies',g:"Idem, dépliage de « Rien à faire » compris.",a:"Temps relevé, réponses justes.",t:1,col:1},
+  {id:'A3',l:'L+É',d:'accueil',g:"Idem, premier essai par largeur.",a:"L sous 10 s ; É relevé ; réponses conformes à corrige.md.",t:1,max:10},
+  {id:'A4',l:'L',d:'accueil',g:"Sans défiler, aides fermées.",a:"Première carte (ou ligne) de chaque colonne visible ; aides sur une rangée ; en clair et en sombre."},
+  {id:'A5',l:'É',d:'accueil',g:"Parcourir la page.",a:"Barre du haut sur deux lignes ; une colonne, dans l'ordre d'action ; bloc des stables sous la phrase ; « Rien à faire » repliée, « Afficher » bascule aria-expanded ; aucun défilement horizontal."},
+  {id:'A6',l:'L+É',d:'accueil',g:"Lire la synthèse et les cartes.",a:"Noms en attente en or avec l'heure de début ; sablier en or gras sur l'attente vieillissante ; carte « à qualifier » sans texte de remplacement ; « sans nouvelles de pc-b » en alerte."},
+  {id:'A7',l:'L',d:'accueil',g:"Tab depuis le haut.",a:"Ordre : barre, deux aides, Attend, À relancer, Tourne, Rien à faire ; focus visible partout ; synthèse, barre et tuiles hors du focus."},
+  {id:'A8',l:'L',d:'accueil',g:"Zoom à 200 %, puis viewport de 320 px CSS.",a:"Une colonne, rien de perdu, aucun défilement horizontal, chaînes longues coupées."},
+  {id:'A9',l:'L',d:'accueil',g:"Émuler forced-colors, puis prefers-reduced-motion (DevTools, onglet Rendu).",a:"Barre de répartition et légende lisibles ; aucune transition, halo sans soulèvement."},
+  {id:'A10',l:'L+É',d:'accueil',g:"F5, Ctrl+R, bouton de rechargement ; puis serveur relancé et rechargement ; puis relance dans un nouvel onglet (Flux 6).",a:"Actualisation sans rechargement ; clé gardée au rechargement ; écran « Clé d'accès perdue » ; l'ancien onglet affiche « Une autre fenêtre de l'appli a été ouverte » ; le fragment disparaît de la barre d'adresse ; jeton jamais affiché."},
+  {id:'A11',l:'—',d:'—',g:"charte audit --strict et contrastes.py (deux thèmes, segments et chiffres compris), commandes de la story 4.9.",a:"Les deux passent."}]],
+ ['B','Tiroir',[
+  {id:'B1',l:'L+É',d:'accueil',g:"Clic sur un nom, puis Entrée sur un nom, puis Échap.",a:"Le tiroir s'ouvre, focus sur son titre ; Échap le ferme et rend le focus au nom."},
+  {id:'B2',l:'L',d:'accueil',g:"Ouvrir le tiroir.",a:"Non modal, 480 px à droite ; accueil resserré en 2 × 2, rien de recouvert ; Tab atteint l'accueil et le tiroir."},
+  {id:'B3',l:'É',d:'accueil',g:"Ouvrir le tiroir, Tab en boucle.",a:"Plein écran, modal, voile ; le focus reste dans le tiroir."},
+  {id:'B4',l:'L+É',d:'accueil',g:"Parcourir le tiroir.",a:"Sections dans l'ordre (État, Reprise, Messages, Sessions, Faits, Critères, Chantier, Réglages) ; critères « rempli » ou « non rempli » ; listes vides : « Aucune session connue. », « Aucun message. », « Hors chantier. »"},
+  {id:'B5',l:'L',d:'accueil',g:"Tiroir ouvert et brouillon tapé, attendre 30 s.",a:"Tiroir non reconstruit, brouillon et focus intacts."},
+  {id:'B6',l:'L+É',d:'echecs',g:"Ouvrir les cartes et tiroirs piégés (projet-m à projet-p), dans Edge et dans Chrome.",a:"Texte affiché tel quel ; titre de l'onglet inchangé (jamais « XSS ») ; aucun lien ; console sans erreur de script ; chaînes longues coupées, sans défilement horizontal."}]],
+ ['C','Reprise',[
+  {id:'C1',l:'L+É',d:'accueil',g:"« Reprendre » sur la carte du projet repris sur ce PC.",a:"Tiroir ouvert sur Reprise ; commande et dossier tels que rendus par le serveur ; « Copier la commande » → « Copié » 2 s, annoncé.",t:1},
+  {id:'C2',l:'L+É',d:'accueil',g:"Projet vu seulement sur pc-b.",a:"Commande « nouvelle session avec brief » et chemin du brief ; « Voir le brief » en texte brut, retours à la ligne conservés.",t:1},
+  {id:'C3',l:'L',d:'accueil',g:"Projet à plusieurs sessions.",a:"Liste PC, début, dernier tour ; par défaut la plus récente de ce PC."},
+  {id:'C4',l:'L',d:'accueil',g:"Projet sans session, puis projet non cloné.",a:"« Aucune session à reprendre sur ce projet. » ; « Pas cloné sur ce PC… », aucune commande."},
+  {id:'C5',l:'L',d:'accueil',g:"Refuser le presse-papiers au site, puis Copier.",a:"Commande sélectionnée, consigne « Ctrl+C pour copier »."},
+  {id:'C6',l:'L',d:'vraies',g:"Flux 2, sur les deux PC : reprendre sur ce PC une session de l'autre PC, coller dans Windows Terminal.",a:"La session démarre avec le brief et sa note de reprise.",t:1}]],
+ ['D','Messages',[
+  {id:'D1',l:'L+É',d:'accueil',g:"Taper un texte accentué, puis dépasser 2 048 octets, puis vider.",a:"Compteur en octets UTF-8 (« é » compte 2) ; « <n> octets de trop » en erreur, « Déposer » inactif ; inactif aussi si vide ; compteur jamais annoncé à la frappe."},
+  {id:'D2',l:'L+É',d:'accueil',g:"Choisir « PC visé », Déposer.",a:"Choix « Tous les PC » et PC connus ; zone vidée, annonce « Message déposé, en attente de synchro. » ; carte « message en attente » ; le projet reste dans Attend.",t:1},
+  {id:'D3',l:'L',d:'accueil',g:"Lire la liste des messages.",a:"États « en attente de synchro », « déposé », « lu par pc-b à 08:12 »."},
+  {id:'D4',l:'L',d:'accueil',g:"Déposer un texte refusé par le serveur (motif de secret, story 5.2).",a:"Bandeau d'erreur local, saisie gardée."},
+  {id:'D5',l:'L',d:'vraies',g:"Flux 3, sur les deux PC : message vers l'autre PC, session lancée là-bas.",a:"Message reçu, encadré ; attente effacée au premier prompt ; « lu par <pc> à HH:MM ».",t:1}]],
+ ['E','Réglages',[
+  {id:'E1',l:'L+É',d:'accueil',g:"Mettre en pause avec une date, puis lever la pause.",a:"Réglage « en attente de synchro ».",t:1},
+  {id:'E2',l:'L',d:'echecs',g:"Classer le dépôt « à classer » (projet-q) dans un chantier ; ouvrir l'onglet Chantiers.",a:"Réglage « en attente de synchro » ; dépôt dans « Découverts, à classer » tant que rien n'est poussé.",t:1},
+  {id:'E3',l:'L+É',d:'echecs',g:"« Exclure », puis « Annuler », puis « Exclure » et confirmer.",a:"Confirmation en ligne qui reçoit le focus et nomme le projet ; « Annuler » rend le focus à « Exclure » ; aucune boîte native."},
+  {id:'E4',l:'L+É',d:'echecs',g:"Lire les bandeaux, en replier un ; ouvrir le tiroir du projet rejeté (projet-l).",a:"Textes de EXPERIENCE § Bandeaux ; repliable, pas supprimable ; rejet aussi dans le tiroir, le réglage montre la valeur en vigueur ; erreurs annoncées par role=\"alert\"."},
+  {id:'E5',l:'L',d:'vraies',g:"Flux 5 sur un projet choisi pour la recette : pause datée, synchro, puis levée.",a:"Après le push, le projet passe dans Rien à faire, « pause jusqu'au … », puis revient.",t:1},
+  {id:'E6',l:'L',d:'vraies',g:"Flux 4, si un dépôt « à classer » existe : le classer.",a:"Après le push, il quitte « Découverts, à classer » pour son chantier.",t:1}]]];
+
+const CLE='recette-6-4-v1';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const essais=r=>r.ess||(r.l==='L+É'?['L','É']:[r.l==='—'?'Contrôle':r.l]);
+const LIGNES=BLOCS.flatMap(b=>b[2]);
+const TOUS=LIGNES.flatMap(r=>essais(r).map((e,i)=>({r,e,k:r.id+'-'+i})));
+let S={c:{}};
+const chronos={};
+
+const essaiHTML=(r,e,k)=>`<div class="chk" id="${k}" data-s="">
+ <span class="lab">${esc(e)}</span>
+ <span class="seg" role="group" aria-label="Résultat ${r.id} ${esc(e)}"><button type="button" data-k="${k}" data-v="ok" aria-pressed="false">OK</button><button type="button" data-k="${k}" data-v="ko" aria-pressed="false">KO</button></span>
+ ${r.t?`<span class="chrono"><button type="button" class="go" data-k="${k}" id="${k}-go">Démarrer</button><input id="${k}-t" inputmode="decimal" aria-label="Temps en secondes, ${r.id} ${esc(e)}" placeholder="0,0"> s</span>`:''}
+ <select id="${k}-nav" aria-label="Navigateur, ${r.id} ${esc(e)}"><option value="">Navigateur</option><option>Edge</option><option>Chrome</option><option>Edge et Chrome</option></select>
+ <input class="vp" id="${k}-vp" aria-label="Viewport, ${r.id} ${esc(e)}" placeholder="${e.startsWith('É')?'700':'1366 × 768'}">
+ ${r.col?`<input class="col" id="${k}-col" aria-label="Projets par colonne, ${r.id} ${esc(e)}" placeholder="Attend/Relancer/Tourne/Rien">`:''}
+ <input class="note" id="${k}-note" aria-label="Constat, ${r.id} ${esc(e)}" placeholder="Constat">
+</div>`;
+
+$('blocs').innerHTML=BLOCS.map(([lettre,nom,rs])=>`<section class="band" id="bloc-${lettre}"><div class="in">
+ <h2>${lettre}. ${nom}<small id="cpt-${lettre}"></small></h2>
+ ${rs.map(r=>`<article class="ligne" id="l-${r.id}">
+  <div class="tete"><h3>${r.id}</h3><span class="pas">${r.l==='—'?'Sans largeur':'Largeur '+r.l}</span>${r.d==='—'?'':`<span class="pas ${r.d==='vraies'?'vraies':'demo'}">${r.d==='vraies'?'vraies données':'jeu '+r.d}</span>`}${r.max?`<span class="pas">seuil L : ${r.max} s</span>`:''}</div>
+  <div class="ga"><div><span>Geste</span>${esc(r.g)}</div><div><span>Attendu</span>${esc(r.a)}</div></div>
+  ${essais(r).map((e,i)=>essaiHTML(r,e,r.id+'-'+i)).join('')}
+ </article>`).join('')}
+</div></section>`).join('');
+
+const etat=k=>S.c[k]||(S.c[k]={s:'',t:'',nav:'',vp:'',col:'',note:''});
+const sauver=()=>{try{localStorage.setItem(CLE,JSON.stringify(S))}catch(e){}};
+const nombre=v=>parseFloat(String(v).replace(',','.'));
+
+function peindre(x){
+ const c=etat(x.k),el=$(x.k);
+ el.dataset.s=c.s;
+ el.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===c.s)));
+ for(const f of['t','nav','vp','col','note']){const i=$(x.k+'-'+f);if(i&&document.activeElement!==i)i.value=c[f]||''}
+ const t=$(x.k+'-t');
+ if(t)t.classList.toggle('trop',!!x.r.max&&x.e.startsWith('L')&&nombre(c.t)>=x.r.max);
+}
+function bilan(){
+ let ok=0,ko=0;
+ TOUS.forEach(x=>{const s=etat(x.k).s;if(s==='ok')ok++;else if(s==='ko')ko++});
+ const n=TOUS.length;
+ $('n-ok').textContent=ok;$('n-ko').textContent=ko;$('n-af').textContent=n-ok-ko;
+ $('b-ok').style.width=(100*ok/n)+'%';$('b-ko').style.width=(100*ko/n)+'%';
+ BLOCS.forEach(([lettre,,rs])=>{const xs=TOUS.filter(x=>rs.includes(x.r));const f=xs.filter(x=>etat(x.k).s).length;$('cpt-'+lettre).textContent=`${f} / ${xs.length} joués`});
+ filtrer();
+}
+let filtre='tout';
+function filtrer(){
+ LIGNES.forEach(r=>{
+  const ks=essais(r).map((e,i)=>r.id+'-'+i);
+  const garde=filtre==='tout'||ks.some(k=>filtre==='ko'?etat(k).s==='ko':!etat(k).s);
+  $('l-'+r.id).hidden=!garde;
+ });
+}
+function tout(){
+ $('f-date').value=S.date||'';$('f-ver').value=S.ver||'v0.9.0';$('f-jeu').value=S.jeu||'';
+ TOUS.forEach(peindre);bilan();
+}
+const trouver=k=>TOUS.find(x=>x.k===k);
+
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;
+ if(b.dataset.v){const c=etat(b.dataset.k);c.s=c.s===b.dataset.v?'':b.dataset.v;peindre(trouver(b.dataset.k));bilan();sauver();return}
+ if(b.classList.contains('go')){
+  const k=b.dataset.k,c=etat(k),ch=chronos[k];
+  if(ch){clearInterval(ch.id);delete chronos[k];c.t=((performance.now()-ch.t0)/1000).toFixed(1).replace('.',',');b.textContent='Démarrer';b.classList.remove('marche');peindre(trouver(k));sauver()}
+  else{const t0=performance.now(),inp=$(k+'-t');chronos[k]={t0,id:setInterval(()=>{inp.value=((performance.now()-t0)/1000).toFixed(1).replace('.',',')},100)};b.textContent='Arrêter';b.classList.add('marche')}
+  return;
+ }
+ if(b.classList.contains('filtre')){filtre=b.dataset.f;document.querySelectorAll('.filtre').forEach(f=>f.setAttribute('aria-pressed',String(f===b)));filtrer();return}
+ if(b.classList.contains('cp')){navigator.clipboard.writeText($(b.dataset.c).textContent).then(()=>{b.textContent='Copié';setTimeout(()=>b.textContent='Copier',2000)},()=>{const r=document.createRange();r.selectNodeContents($(b.dataset.c));getSelection().removeAllRanges();getSelection().addRange(r)});return}
+});
+document.addEventListener('input',ev=>{
+ const el=ev.target,m=/^(.+-\d+)-(t|nav|vp|col|note)$/.exec(el.id);
+ if(m){etat(m[1])[m[2]]=el.value;if(m[2]==='t')peindre(trouver(m[1]));sauver();return}
+ if(el.id==='f-date')S.date=el.value;else if(el.id==='f-ver')S.ver=el.value;else if(el.id==='f-jeu')S.jeu=el.value;else return;
+ sauver();
+});
+document.addEventListener('change',ev=>{if(ev.target.tagName==='SELECT')ev.target.dispatchEvent(new Event('input',{bubbles:true}))});
+
+const cell=s=>String(s||'').replace(/\|/g,'\\|').replace(/\s+/g,' ').trim();
+function rendu(){
+ let ok=0,ko=0;TOUS.forEach(x=>{const s=etat(x.k).s;if(s==='ok')ok++;else if(s==='ko')ko++});
+ const lignes=TOUS.map(x=>{const c=etat(x.k);const note=[c.col?'Colonnes '+c.col+'.':'',c.note].filter(Boolean).join(' ');
+  return `| ${x.r.id} | ${cell(x.e)} | ${c.s==='ok'?'OK':c.s==='ko'?'KO':'à faire'} | ${c.t?cell(c.t)+' s':''} | ${cell(c.nav)} | ${cell(c.vp)} | ${cell(note)} |`});
+ return `# Recette de l'appli, story 6.4 : ${S.date||'date à compléter'}\n\n- Version testée : ${S.ver||'v0.9.0'}\n- Jeu de démo construit à : ${S.jeu||'non noté'}\n- Bilan : ${ok} OK, ${ko} KO, ${TOUS.length-ok-ko} à faire, sur ${TOUS.length} essais\n\n| N° | Essai | Résultat | Temps | Navigateur | Viewport | Constat |\n|---|---|---|---|---|---|---|\n${lignes.join('\n')}\n`;
+}
+$('copier').addEventListener('click',()=>{
+ const md=rendu(),b=$('copier');
+ navigator.clipboard.writeText(md).then(()=>{b.textContent='Copié';$('repli').hidden=true;setTimeout(()=>b.textContent='Copier le compte rendu',2000)},()=>{$('repli').hidden=false;$('repli-txt').value=md;$('repli-txt').select()});
+});
+$('raz').addEventListener('click',()=>{$('confirme').hidden=false;$('raz-non').focus()});
+$('raz-non').addEventListener('click',()=>{$('confirme').hidden=true;$('raz').focus()});
+$('raz-oui').addEventListener('click',()=>{S={c:{},date:S.date};$('confirme').hidden=true;tout();sauver();$('raz').focus()});
+
+addEventListener('claude:export',e=>e.detail.setRows('#blocs',TOUS.map(x=>{const c=etat(x.k);return{'N°':x.r.id,'Essai':x.e,'Geste':x.r.g,'Attendu':x.r.a,'Résultat':c.s==='ok'?'OK':c.s==='ko'?'KO':'à faire','Temps':c.t,'Navigateur':c.nav,'Viewport':c.vp,'Colonnes':c.col,'Constat':c.note}})));
+
+function aujourdhui(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function demarrer(data){
+ let lu=null;try{lu=JSON.parse(localStorage.getItem(CLE)||'null')}catch(e){}
+ S=(data&&data.c)?data:(lu&&lu.c?lu:{c:{}});
+ if(!S.date)S.date=aujourdhui();
+ tout();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(demarrer):demarrer(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
