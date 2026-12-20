@@ -104,6 +104,10 @@ def _declencheur(type_: str) -> Gestionnaire:
             return Reponse(500, erreur=f"lancement impossible : {exc}")
         except Exception:  # noqa: BLE001 - Popen, config ou fil : réponse propre, sans trace
             return Reponse(500, erreur="lancement impossible")
+        if issue == enfants.DESACTIVE_DEMO:  # mode démo : état lisible, rien n'est lancé
+            return Reponse(
+                503, donnees={"type": type_, "etat": issue}, erreur=enfants.MESSAGE_DEMO
+            )
         if issue == "lance":
             return Reponse(202, donnees={"type": type_, "etat": "lance"})
         return Reponse(

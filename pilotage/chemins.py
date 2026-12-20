@@ -13,6 +13,8 @@
   est refusé : seul `~`, `~/` ou `~\\` est accepté en tête.
 - Sous `PILOTAGE_RACINE_LOCALE`, la racine GitHub devient `<racine>/github`.
 - Interrupteur des hooks : `~/.claude/pilotage/desactive` (à côté de `config.json`).
+- `PILOTAGE_DEMO=1` (sous `PILOTAGE_RACINE_LOCALE` seulement, `mode_demo()`) : appli de démo, aucun
+  processus lancé par le serveur.
 - `PILOTAGE_PYTHONW` (sous `PILOTAGE_RACINE_LOCALE` seulement) : interpréteur des lancements
   détachés des hooks (tests, banc) ; absente, aucun lancement.
 - Identité GitHub (story 7.1), clés texte de `config.json` écrites à l'installation :
@@ -37,6 +39,8 @@ from pilotage.noyau import texte as noyau_texte
 VARIABLE_RACINE = "PILOTAGE_RACINE_LOCALE"
 # Sous `PILOTAGE_RACINE_LOCALE` seulement : interpréteur des lancements détachés (tests, banc).
 VARIABLE_PYTHONW = "PILOTAGE_PYTHONW"
+# Mode démo de l'appli (story 6.4) : valeur `1`, honorée sous `PILOTAGE_RACINE_LOCALE` seulement.
+VARIABLE_DEMO = "PILOTAGE_DEMO"
 VARIABLE_PROPRIETAIRE = "PILOTAGE_PROPRIETAIRE_GITHUB"
 VARIABLE_DEPOT_DONNEES = "PILOTAGE_DEPOT_DONNEES"
 VARIABLE_UTILISATEUR = "PILOTAGE_UTILISATEUR"
@@ -194,6 +198,16 @@ def fichier_desactive() -> Path:
 def racine_surchargee() -> bool:
     """`PILOTAGE_RACINE_LOCALE` posée (tests, banc)."""
     return _racine_surchargee() is not None
+
+
+def mode_demo() -> bool:
+    """Mode démo de l'appli (story 6.4) : `PILOTAGE_DEMO=1` **et** `PILOTAGE_RACINE_LOCALE` posée.
+
+    Sans racine surchargée la variable est ignorée, sans erreur. La racine surchargée n'est pas
+    comparée à la vraie : c'est `outils/jeu_demo.py` qui refuse d'y construire un jeu.
+    Le serveur ne lance alors aucun processus (scan, synchro, rapport).
+    """
+    return os.environ.get(VARIABLE_DEMO) == "1" and _racine_surchargee() is not None
 
 
 def pythonw() -> str | None:

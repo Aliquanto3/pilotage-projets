@@ -8,6 +8,10 @@ ne fait jamais autre chose que lire.
 
 import sys
 
+from pilotage import chemins
+
+# Mode démo (story 6.4) : heure de création notée par `outils/jeu_demo.py` pour une session vivante.
+VIVANTE_DEMO = "1"
 _QUERY_LIMITED = 0x1000  # PROCESS_QUERY_LIMITED_INFORMATION
 _STILL_ACTIVE = 259
 
@@ -62,6 +66,8 @@ def vivante(pid: int, pid_cree: object) -> bool:
     """
     if pid_cree is None or isinstance(pid_cree, bool):
         return False
+    if chemins.mode_demo():  # aucun vrai processus : l'heure notée dit si la session « vit »
+        return str(pid_cree) == VIVANTE_DEMO
     try:
         attendu = int(pid_cree)
     except (TypeError, ValueError):

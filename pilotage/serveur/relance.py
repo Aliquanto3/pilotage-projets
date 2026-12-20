@@ -108,6 +108,8 @@ def _lancer() -> str:
     except Exception as exc:  # noqa: BLE001 - Popen ou config : l'opération attend le cycle planifié
         noter(f"sync non lancée ({type(exc).__name__}) : opérations laissées au cycle planifié")
         return "abandon"
+    if issue == enfants.DESACTIVE_DEMO:  # mode démo : l'opération reste en attente de synchro
+        return "abandon"
     if issue == "lance":
         return "lance"
     return _programmer()

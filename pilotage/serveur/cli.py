@@ -65,7 +65,9 @@ def main(
         try:
             # Le jeton ne part qu'au navigateur, dans le fragment ; jamais affiché ni journalisé.
             print(f"Appli : http://127.0.0.1:{serveur.port}/ (Ctrl+C pour arrêter)")
-            if not options.sans_sync:
+            if chemins.mode_demo():
+                print("Mode démo : scan, synchro et rapport désactivés.")
+            elif not options.sans_sync:
                 try:  # comme le bouton Sync : « déjà en cours » n'est pas une erreur
                     enfants.lancer("sync")
                 except Exception as exc:  # noqa: BLE001 - l'appli démarre quand même

@@ -24,6 +24,8 @@ from pilotage.sync import verrou
 
 TYPES = ("scan", "sync")
 CODE_FAIT = 0
+DESACTIVE_DEMO = "desactive_demo"  # `lancer` en mode démo : rien n'est lancé
+MESSAGE_DEMO = "Désactivé en démo."
 CODE_OCCUPE = 3  # code du mutex pris (`sync.cli.CODE_OCCUPE`, `scan.cli.CODE_OCCUPE`)
 CREATE_NO_WINDOW = chemins.CREATE_NO_WINDOW
 CREATE_NEW_PROCESS_GROUP = 0x00000200
@@ -53,7 +55,8 @@ def lire_cycle() -> dict:
     type_, dernier = _etat
     if type_ is not None:
         return {"en_cours": True, "type": type_, "origine": "appli", "dernier": dernier}
-    if verrou.occupe():
+    # En démo, un vrai scan ou une vraie synchro du poste n'est pas un cycle du jeu (story 6.4).
+    if not chemins.mode_demo() and verrou.occupe():
         return {"en_cours": True, "type": None, "origine": "externe", "dernier": dernier}
     return {"en_cours": False, "type": None, "origine": None, "dernier": dernier}
 
@@ -156,6 +159,8 @@ def _commande(type_: str) -> list[str]:
 def lancer(type_: str, a_la_fin=None) -> str:
     """Lance l'enfant `type_` ; rend `"lance"` ou `"deja_en_cours"` (rien n'est lancé).
 
+    En mode démo (`chemins.mode_demo()`), rien n'est lancé ni noté : rend `DESACTIVE_DEMO`.
+
     `a_la_fin(dernier)`, s'il est donné, est appelé par le fil de surveillance une fois la place
     libérée, avec le dernier résultat (`resultat` `fait`, `deja_en_cours` ou `echec`).
 
@@ -165,6 +170,8 @@ def lancer(type_: str, a_la_fin=None) -> str:
     global _etat
     if type_ not in TYPES:
         raise ValueError(type_)
+    if chemins.mode_demo():
+        return DESACTIVE_DEMO
     with _verrou:
         if _etat[0] is not None or verrou.occupe():
             return "deja_en_cours"
