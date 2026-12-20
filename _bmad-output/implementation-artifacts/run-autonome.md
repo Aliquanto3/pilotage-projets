@@ -243,3 +243,6 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-20 10:07 · P2 · décision · relecture de la spec rendue (reprise/relecture-spec-p2.md), D-P2-1 à D-P2-16 proposées · 3400533
 - 2026-12-20 10:09 · 6.4 · dev · fini (33 tests ciblés verts ; 6 écarts spec/code au rapport) · 9c5b6e3
 - 2026-12-20 10:11 · 6.4 · second-avis · 0 high, 0 medium, 7 low (reprise/second-avis-6-4.md) · 9c5b6e3
+- 2026-12-20 10:22 · 6.4 · review · passe 1 : 1 medium corrigé (mutex réel lu en démo), 1 nit · 1ba1299
+- 2026-12-20 10:22 · 6.4 · PR · #39 ouverte, CI en attente · 1ba1299
+- 2026-12-20 10:22 · 6.4 · review · passe 2 lancée (correctif seul) · 1ba1299
