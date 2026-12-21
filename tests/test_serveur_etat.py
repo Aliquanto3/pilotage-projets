@@ -133,8 +133,10 @@ def test_etat_assemble_complet(scanne, serveur):
     # détail du tiroir (4.7) : à part des cartes, faits du dépôt et critères du noyau
     assert list(donnees["details"]) == ["demo"]
     detail = donnees["details"]["demo"]
-    assert list(detail) == ["sessions", "depot", "depot_de", "criteres", "pause"]
+    assert list(detail) == [
+        "sessions", "depot", "depot_de", "criteres", "pause", "attentes_durables"]
     assert detail["pause"] is None
+    assert detail["attentes_durables"] == []  # instantané sans `attentes` (10.1)
     assert carte["message_en_attente"] is False  # aucun message (story 5.6)
     assert donnees["chantiers_connus"] == []  # pas de projets.yaml
     assert (detail["sessions"], detail["depot_de"]) == ([], None)

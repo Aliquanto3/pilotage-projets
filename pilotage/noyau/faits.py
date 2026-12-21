@@ -145,9 +145,9 @@ def valider_cle_attente(story: object, depuis: object) -> None:
         return
     if not isinstance(depuis, str) or not _DEPUIS_ATTENTE.fullmatch(depuis):
         raise ValueError("depuis d'attente invalide")
-    try:
-        datetime.fromisoformat(depuis)
-    except ValueError:
+    try:  # année 1 ou 9999 avec décalage : hors bornes une fois ramenée en UTC (tri)
+        datetime.fromisoformat(depuis).astimezone(UTC)
+    except (ValueError, OverflowError):
         raise ValueError("depuis d'attente invalide") from None
 
 
@@ -166,11 +166,14 @@ def _type_depuis_texte(texte: str) -> str:
 
 
 def _instant_local(jour: str, heure: str | None, fuseau: tzinfo | None) -> datetime | None:
+    """Instant local de la ligne ; None si la date est impossible ou hors bornes (an 1, an 9999)."""
     try:
         naif = datetime.fromisoformat(f"{jour}T{heure or '00:00'}")
-    except ValueError:
+        instant = naif.replace(tzinfo=fuseau) if fuseau is not None else naif.astimezone()
+        instant.astimezone(UTC)  # le tri et le schéma ramènent en UTC
+    except (ValueError, OverflowError, OSError):
         return None
-    return naif.replace(tzinfo=fuseau) if fuseau is not None else naif.astimezone()
+    return instant
 
 
 def _lire_statuts(statuts: str | None) -> dict[str, tuple[str, str]]:
@@ -242,6 +245,10 @@ def attentes_durables(
             "story": story, "type": _type_depuis_texte(f"{etape} {resultat}"),
             "depuis": instant.isoformat(timespec="minutes"), "origine": "journal",
         }
+        try:  # même règle que le schéma : jamais un instantané refusé à cause d'une ligne
+            valider_cle_attente(attente["story"], attente["depuis"])
+        except ValueError:
+            continue
         trouvees.setdefault(cle_attente(attente), (instant, attente))
     for cle, (statut, commentaire) in etats.items():
         story = _story_de_cle_sprint(cle)

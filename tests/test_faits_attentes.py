@@ -88,6 +88,23 @@ def test_date_impossible_ignoree():
     assert attentes(journal("2026-11-04 25:61 · 2.1 · attente humaine · recette · —")) == []
 
 
+@pytest.mark.parametrize("fuseau", [None, timezone(timedelta(hours=5)),
+                                    timezone(timedelta(hours=-5))])
+def test_date_aux_bornes_ignoree_sans_exception(fuseau):
+    texte = journal("0001-01-01 · 2.1 · attente humaine · recette · —",
+                    "9999-12-31 23:59 · 2.2 · attente humaine · recette · —",
+                    "2026-11-04 05:38 · 2.3 · attente humaine · recette · —")
+    rendues = faits.attentes_durables(texte, None, fuseau)  # aucune exception
+    assert "2.3" in [a["story"] for a in rendues]
+    for a in rendues:  # une borne gardée reste valide une fois ramenée en UTC
+        faits.valider_cle_attente(a["story"], a["depuis"])
+    plus5, moins5 = timezone(timedelta(hours=5)), timezone(timedelta(hours=-5))
+    if fuseau == plus5:  # an 1 à +05:00 déborde en UTC ; 9999 à +05:00 tient
+        assert [a["story"] for a in rendues] == ["2.3", "2.2"]
+    elif fuseau == moins5:  # an 9999 23:59 à -05:00 déborde en UTC ; an 1 à -05:00 tient
+        assert [a["story"] for a in rendues] == ["2.1", "2.3"]
+
+
 def test_story_hors_forme_ramenee_a_autre_et_c1_gardee():
     texte = journal(
         "2026-11-04 05:38 · P1.1 · attente humaine · recette · —",
@@ -126,6 +143,10 @@ def test_story_humaine_du_sprint_sans_journal():
 def test_story_humaine_avec_journal_suit_le_journal_et_mixte_jamais_par_sprint():
     texte = journal("2026-11-04 05:38 · 9.12 · fusion · MERGED · abc")
     assert [a["story"] for a in attentes(texte, SPRINT)] == ["9.13"]
+    # le journal fait foi dès qu'il cite la story : sa dernière ligne date l'attente
+    texte = journal("2026-11-04 05:38 · 9.12 · attente humaine · annotation · —")
+    assert [(a["story"], a["origine"]) for a in attentes(texte, SPRINT)] == [
+        ("9.12", "journal"), ("9.13", "sprint")]
 
 
 def test_story_humaine_optional_exclue():
@@ -177,6 +198,7 @@ def test_validation_acceptee(story, depuis):
     ("4.2", "2026-11-04"), ("4.2", "2026-11-04T05:38Z"), ("4.2", "2026-11-04T05:38"),
     ("4.2", "2026-13-04T05:38+01:00"), ("4.2", 5), ("4.2", "sprint"),
     ("4.2", "2026-11-04T05:38+01:00\n"),
+    ("4.2", "0001-01-01T00:00+05:00"), ("4.2", "9999-12-31T23:59-05:00"),
 ])
 def test_validation_refusee(story, depuis):
     with pytest.raises(ValueError, match="invalide"):

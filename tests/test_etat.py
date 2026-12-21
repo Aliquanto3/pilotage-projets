@@ -371,6 +371,20 @@ def test_attente_durable_avant_a_relancer_et_rien_a_faire():
     assert calcul(arretee).action == "attend-utilisateur"
 
 
+def test_run_bloque_avec_session_vivante_l_attente_durable_passe_avant():
+    vivante = [{"session": "s1", "pc": "pc-a", "debut": "2026-11-06T08:00:00Z", "vivante": True}]
+    f = {**faits(depot=depot(run="bloque", attentes=[ATT_42])), "sessions": vivante}
+    assert calcul(f).action == "attend-utilisateur"
+    sans = {**faits(depot=depot(run="bloque")), "sessions": vivante}
+    assert calcul(sans).raison["code"] == "run-bloque"
+
+
+@pytest.mark.parametrize("depuis", ["0001-01-01T00:00+05:00", "9999-12-31T23:59-05:00"])
+def test_depuis_hors_bornes_ignore_sans_erreur(depuis):
+    a = calcul(avec_attentes({**ATT_42, "depuis": depuis}, ATT_RUN))
+    assert a.quoi == "décision du run (journal du 15/11)"
+
+
 @pytest.mark.parametrize("mauvaise", [
     "texte", None, {"story": "x y", "type": "test", "depuis": None, "origine": "sprint"},
     {**ATT_42, "origine": "marqueur"}, {**ATT_42, "depuis": "hier"},
@@ -392,7 +406,7 @@ def test_assembler_carte_cle_de_tri_detail_et_mention():
          "t": tourne}, MAINTENANT, PARIS)
     assert [c["nom"] for c in rendu["colonnes"]["attend-utilisateur"]] == ["b", "a", "c"]
     b = rendu["colonnes"]["attend-utilisateur"][0]
-    assert (b["pc"], b["depuis"]) == (None, "2026-11-04T05:38+01:00")
+    assert (b["pc"], b["depuis"]) == (None, "2026-11-04T04:38:00Z")  # en UTC, comme un marqueur
     assert rendu["colonnes"]["attend-utilisateur"][2]["depuis"] is None
     (t,) = rendu["colonnes"]["tourne"]
     assert (t["nom"], t["attentes_durables"]) == ("t", 2)

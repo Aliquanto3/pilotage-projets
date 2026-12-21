@@ -75,3 +75,16 @@ Fichiers touchés : `noyau/faits.py`, `noyau/etat.py`, `noyau/schemas/instantane
 
 ## Story 10.2 : clôture manuelle
 Voir `specs/10-2-cloture-manuelle.md`, qui fait foi. Le stockage n'y est plus une clé de `projets.yaml`, mais un fichier par clôture dans `donnees/attentes-closes/<projet>/`. Une attente d'origine `sprint` a `depuis: null` et la clé `<story>@sprint`.
+
+## Revue
+
+### Passe 1 (2026-12-21, SHA revu fcdd46a, CI absente)
+CI de branche pas encore jouée sur ce SHA (consigne de l'orchestrateur : pas de push par le relecteur) ; tests ciblés locaux à la place.
+- Important · medium · second avis 1 · corrigé : `tests/test_serveur_etat.py` figeait les clés de `detail` sans `attentes_durables` (test rouge) ; réaligné, et `[]` vérifié pour un instantané sans `attentes`.
+- Important · medium · second avis 2 · corrigé : `faits._instant_local` appelait `astimezone()` hors du `try` ; une ligne `0001-01-01` ou `9999-12-31` levait `OSError`/`OverflowError`, et le projet perdait tous ses faits de dépôt (reproduit). Date hors bornes ignorée ; chaque attente produite passe par `valider_cle_attente` avant d'entrer dans l'instantané.
+- Important · low · second avis 5 · corrigé : `valider_cle_attente` acceptait un `depuis` à l'an 1 ou 9999 qui débordait une fois ramené en UTC (`OverflowError` au tri de `etat._attentes_durables`, reproduit). Refusé désormais (schéma et noyau).
+- Nit · low · second avis 3 · rejeté : une story `(humaine)` citée par le journal suit le journal. Sa dernière ligne décide : attente datée si elle dit « attente humaine », close sinon. L'attente `sprint` n'a pas de date, donc toute ligne de la story est « plus récente » au sens de la règle de clôture. La décision 5 ne vaut que « même sans ligne de journal ». Test ajouté pour le cas « dernière ligne = attente ».
+- Nit · low · second avis 4 · corrigé : l'attente durable passait déjà avant `run-bloque` sans session vivante, comme le veut la fiche (« avant À relancer »). Ce n'est pas l'ordre qu'annonçait dev-story. Avec une session vivante et un run bloqué, la carte n'est pas « Tourne » : l'attente durable passe désormais aussi avant `run-bloque`.
+- Nit · low · relecteur · corrigé : la clé de colonne « Vous attend » comparait un `depuis` à décalage (`+01:00`) aux `Z` des marqueurs. Le texte est trié tel quel entre projets, d'où un ordre faux de quelques heures. `depuis` est rendu en UTC (`Z`).
+- Pre-existing · low · relecteur · noté : `tests/test_scan_cli.py::test_deux_scans_simultanes_un_0_un_3` échoue en local sous Windows (stderr du sous-processus lu en cp1252). C'est sans lien avec la story.
+- Pre-existing · low · relecteur · noté : `tests/test_sync_archivage.py::test_verrou_de_session_pris_laisse_au_cycle_suivant` a échoué une fois en local, puis est passé quand il a été rejoué seul (instable, hors périmètre).

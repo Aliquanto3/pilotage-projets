@@ -408,8 +408,8 @@ def _verdict(faits: Mapping, maintenant: datetime, fuseau: tzinfo) -> Action:
     if not _depot_lisible(depot):
         depot = None  # faits incomplets ou mal typés : jamais « stable » (🟠 faits-absents)
     travail = _travail_en_cours(depot) if depot is not None else None
-    if travail and travail.raison["code"] == "run-bloque":
-        return travail
+    if travail and travail.raison["code"] == "run-bloque":  # À relancer : l'attente d'abord
+        return _attente_durable(durables, maintenant) if durables else travail
     if vivantes:
         return _tourne(vivantes[0], fuseau)._replace(attentes_durables=len(durables))
     if travail:
@@ -451,7 +451,11 @@ def _attente_retenue(faits: Mapping) -> tuple[str | None, str | None]:
     retenue = _session_en_attente(_sessions(faits))
     if retenue is None:  # attente durable : pas de PC, la plus ancienne donne la date
         durables = _attentes_durables(faits.get("depot"))
-        return None, (durables[0]["depuis"] if durables else None)
+        depuis = durables[0]["depuis"] if durables else None
+        if depuis is None:
+            return None, None
+        # en UTC (`Z`) comme les marqueurs : la colonne trie ces textes entre projets
+        return None, _instant_attente(depuis).strftime("%Y-%m-%dT%H:%M:%SZ")
     session, attente = retenue
     return _texte_ou_none(session.get("pc")), _texte_ou_none(attente.get("depuis"))
 
