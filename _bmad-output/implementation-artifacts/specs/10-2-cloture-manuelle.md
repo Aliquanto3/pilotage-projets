@@ -59,3 +59,18 @@ date: 2026-12-21
   aussi `story` et `depuis` pour afficher « Clôture en attente de synchro ».
 - `appliquer` aiguille sur trois verbes ; un verbe inconnu (impossible après validation) est rejeté
   `invalide`.
+
+## Revue
+
+### Passe 1 (2026-12-21, SHA revu f231c82, CI verte)
+Rebasée sur origin/main (72f7384, sans code) ; CI verte sur 5b7e0a1 (run 50779998672, suite complète), même arbre de code. Tests ciblés relancés après rebase : 664 verts.
+- Nit · low · second avis 1 (`lire_clotures`, `_noms` suit les liens de dossier) · rejeté : même fonction que `lire_autres_pcs` (existant), lecture seule, fichiers liens refusés, schéma et concordance projet/id vérifiés ; `donnees/` est un clone Git.
+- Nit · low · second avis 2 (`exists()` puis `ecrire_atomique`) · rejeté : copie exacte de `_deposer` (messages), sous le mutex du cycle, seul écrivain du clone ; `ecrire_atomique` est l'une des deux écritures admises par REVIEW.md, et le contenu présent différent n'est jamais écrasé (testé).
+- Nit · low · second avis 3 (`sans_lien` faux → `cloture-differente`) · rejeté : même choix que `message-different`, jamais d'écrasement.
+- Nit · low · second avis 4 (deux POST avant synchro → deux fichiers de même clé) · reporté : le web marque « Clôture en attente de synchro » d'après la file ; effet borné (doublon inoffensif, une place du plafond). Refuser côté serveur une clôture déjà en file serait une amélioration.
+- Nit · low · second avis 5 (au-delà de 200 clôtures, une attente ancienne réapparaît) · rejeté : conforme à la fiche.
+- Nit · low · second avis 6 (oracles) · corrigé pour `test_serveur_mutations` (message exact par cas, plus d'ensemble) ; rejeté pour `test_web_attentes` (oracle exact) et `contenu_cloture` (transformation de la donnée de test, pas la formule du code).
+- Nit · low · reviewer · reporté : `POST /api/attentes/clore` assemble l'état deux fois (`verifier_projet` puis `attentes_de_l_etat`, chacun via `lire_etat`) ; coût d'un clic, sans effet sur la justesse.
+- Nit · low · reviewer · reporté : tiroir ouvert, `majAttentes` retire les attentes closes mais n'ajoute pas une attente apparue entre-temps (comme en 10.1, sans `maj`), et laisse le titre de section sur une liste vide ; une clôture rejetée par `sync` reste « en attente de synchro » jusqu'à la réouverture du tiroir.
+- Vérifié sans constat : corps fermé, jeton et origine communs à toutes les routes POST (tests paramétrés sur `routes.TABLE`), `projet` validé AD-9 et seul segment de chemin dérivé de l'entrée, `id` généré par le serveur ; clé par instant UTC (`+01:00` et `+00:00` → même clé, `depuis` hors bornes refusé) ; listes figées de tests/ et outils/ (VERBES, RAISONS, MODELES, TABLE, DEPOTS, ORDRE_SECTIONS) alignées.
+- Complexité : 0 constat (lecture bornée à 200 fichiers par projet).

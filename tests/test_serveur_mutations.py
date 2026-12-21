@@ -436,17 +436,16 @@ def test_clore_reconnait_l_attente_quel_que_soit_le_decalage_du_depuis(serveur):
     assert statut == 202
 
 
-@pytest.mark.parametrize("champs", [
-    {"story": "4.3"},  # absente de l'état
-    {"depuis": "2026-11-04T05:39+01:00"},  # autre instant
-    {"depuis": None},  # origine sprint : autre clé
-    {"projet": "autre"},
+@pytest.mark.parametrize("champs, message", [
+    ({"story": "4.3"}, "Attente inconnue ou déjà close"),  # absente de l'état
+    ({"depuis": "2026-11-04T05:39+01:00"}, "Attente inconnue ou déjà close"),  # autre instant
+    ({"depuis": None}, "Attente inconnue ou déjà close"),  # origine sprint : autre clé
+    ({"projet": "autre"}, "Projet inconnu."),
 ])
-def test_clore_une_attente_inconnue_rend_400_sans_rien_ecrire(serveur, lances, champs):
+def test_clore_une_attente_inconnue_rend_400_sans_rien_ecrire(serveur, lances, champs, message):
     poser_attentes(ATTENTE)
     statut, objet = clore(serveur, **champs)
-    assert statut == 400
-    assert objet["erreur"] in {"Attente inconnue ou déjà close", "Projet inconnu."}
+    assert (statut, objet["erreur"]) == (400, message)
     assert deposees() == [] and lances == []
 
 
