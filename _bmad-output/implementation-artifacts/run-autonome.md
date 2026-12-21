@@ -294,3 +294,6 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-21 12:06 · 10.2 · CI · verte (PR #52, run 50783891118) · e5333f1
 - 2026-12-21 12:06 · 10.2 · fusion · #52 MERGED · 8c41d25
 - 2026-12-21 12:07 · run · décision · PR de version 0.10.0 ouverte (notes de release dans la PR) · 63156bb
+- 2026-12-21 12:24 · run · fusion · #53 MERGED (VERSION 0.10.0) · 2e992d0
+- 2026-12-21 12:42 · run · CI · main verte après la PR de version (run 50789833068) · 2e992d0
+- 2026-12-21 12:42 · run · release · tag v0.10.0 et release GitHub publiés · 2e992d0
