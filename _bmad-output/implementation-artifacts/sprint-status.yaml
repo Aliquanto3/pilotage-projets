@@ -115,9 +115,9 @@ development_status:
   9-4-rapport-de-la-semaine-dans-l-appli-v0-7-0: done
   epic-9-retrospective: optional
 
-  epic-10: in-progress  # attentes durables, v0.10.0
+  epic-10: done  # attentes durables, v0.10.0
   10-1-attentes-durables-lues-dans-les-fichiers-de-suivi: done  # specs/10-1-attentes-durables.md
-  10-2-clôture-manuelle-d-une-attente-durable: in-progress  # specs/10-2-cloture-manuelle.md ; après 10.1
+  10-2-clôture-manuelle-d-une-attente-durable: done  # specs/10-2-cloture-manuelle.md ; après 10.1
   epic-10-retrospective: optional
 
   palier-1: done  # specs/p1-memoire-mcp-socle.md, run-autonome.md (sprint 10)

@@ -290,3 +290,7 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-21 11:39 · 10.2 · CI · verte (PR #52, run 50779998672) · 5b7e0a1
 - 2026-12-21 11:39 · 10.2 · second-avis · 0 high, 0 medium, 6 low (reprise/second-avis-10-2.md) · 5b7e0a1
 - 2026-12-21 11:39 · 10.2 · review · lancée (Opus, rebase sur 72f7384) · 5b7e0a1
+- 2026-12-21 11:48 · 10.2 · review · passe 1 : aucun Important, 8 nits (4 reportés : tiroir ouvert, double calcul de l'état), oracle de test rendu exact ; rebasée sur 72f7384, prête · e5333f1
+- 2026-12-21 12:06 · 10.2 · CI · verte (PR #52, run 50783891118) · e5333f1
+- 2026-12-21 12:06 · 10.2 · fusion · #52 MERGED · 8c41d25
+- 2026-12-21 12:07 · run · décision · PR de version 0.10.0 ouverte (notes de release dans la PR) · 63156bb
