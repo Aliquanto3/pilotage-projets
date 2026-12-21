@@ -277,3 +277,4 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-21 10:03 · 10.1 · second-avis · lancé · fcdd46a
 - 2026-12-21 10:06 · 10.1 · second-avis · 0 high, 3 medium, 2 low (reprise/second-avis-10-1.md) · fcdd46a
 - 2026-12-21 10:06 · 10.1 · review · lancée (Opus) · fcdd46a
+- 2026-12-21 10:22 · 10.1 · review · passe 1 : 2 medium et 1 low corrigés (test figé de detail, dates extrêmes du journal), 1 rejeté (story humaine citée par le journal) ; passe 2 lancée · c956f58
