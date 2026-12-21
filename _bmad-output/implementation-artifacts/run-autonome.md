@@ -287,3 +287,6 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-21 11:25 · 10.2 · dev · fini (tests ciblés verts ; clés comparées par instant UTC) · 5b7e0a1
 - 2026-12-21 11:25 · 10.2 · PR · ouverte, CI lancée en parallèle de la relecture · 5b7e0a1
 - 2026-12-21 11:25 · 10.2 · second-avis · lancé · 5b7e0a1
+- 2026-12-21 11:39 · 10.2 · CI · verte (PR #52, run 50779998672) · 5b7e0a1
+- 2026-12-21 11:39 · 10.2 · second-avis · 0 high, 0 medium, 6 low (reprise/second-avis-10-2.md) · 5b7e0a1
+- 2026-12-21 11:39 · 10.2 · review · lancée (Opus, rebase sur 72f7384) · 5b7e0a1
