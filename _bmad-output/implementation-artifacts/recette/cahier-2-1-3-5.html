@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cahier de recette 2.1 et 3.5</title>
+<meta name="claude:search" content="Cahier de recette de pilotage-projets pour les stories 2.1 (gestes interactifs pour capturer les payloads des hooks Claude Code : question à choix, permission, /clear, /compact, /exit, fermeture de fenêtre) et 3.5 (tâche planifiée de synchro, recette sur deux PC). On coche OK ou KO, on note le constat, puis on copie le compte rendu en Markdown. Aussi appelé plan de test, checklist de recette ou procès-verbal de test.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Sora:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--fond:light-dark(#F6F8FB,#0F1318);--surface:light-dark(#FFFFFF,#161B22);--alt:light-dark(#ECF0F5,#1E242C);
+--trait:light-dark(#CED5DF,#333B46);--texte:light-dark(#121821,#E8ECF2);--att:light-dark(#4F5A68,#A3ADBA);
+--prim:light-dark(#1D5BC2,#8DB0F7);--prim-doux:light-dark(#E1EAFA,#1A2742);--or:light-dark(#8A5F00,#E3C26B);--or-doux:light-dark(#FBF1D6,#3A3112);
+--ok:light-dark(#1B7043,#8CC7A0);--ok-doux:light-dark(#E2F1E8,#15291D);--ko:light-dark(#B3261E,#EE8C84);--ko-doux:light-dark(#FCE4E1,#3B1C1A);
+--focus:light-dark(#1F5FD1,#9EC0FF);--encre:#1A2742;--sur-encre:#FFFFFF;--sur-encre-att:#C3CEDD}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--fond);color:var(--texte);font:16px/1.55 'Atkinson Hyperlegible',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,system-ui,sans-serif;line-height:1.1;margin:0}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header{background:var(--encre);color:var(--sur-encre)}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{color:var(--sur-encre-att);margin:8px 0 0;max-width:70ch}
+.meta{display:flex;flex-wrap:wrap;gap:12px 20px;margin-top:20px}
+.meta label{display:grid;gap:4px;font-size:14px;color:var(--sur-encre-att)}
+.meta input{background:#0F1A30;color:#fff;border:1px solid #3B4A66;border-radius:8px;padding:10px;font:16px 'Atkinson Hyperlegible',sans-serif;min-height:44px}
+.bilan{margin-top:24px;display:grid;gap:10px}
+.barre{display:flex;height:28px;border-radius:8px;overflow:hidden;background:#2E394D}
+.barre span{display:block;height:100%;transition:width .3s}
+.barre .b-ok{background:#8CC7A0}.barre .b-ko{background:#EE8C84}
+.chiffres{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px}
+.chiffres b{font-family:Sora,sans-serif;font-size:28px;margin-right:6px}
+.c-ok b{color:#8CC7A0}.c-ko b{color:#EE8C84}.c-af b{color:#fff}
+.outils{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--trait);background:var(--surface);color:var(--texte);cursor:pointer}
+header button{background:#E8ECF2;color:#0F1318;border:0;font-weight:700}
+header button.sec{background:transparent;color:#fff;border:1px solid #67717E}
+header button[aria-pressed=true]{background:#8DB0F7;color:#0A1733}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+nav.scroll{display:flex;gap:8px;overflow-x:auto;padding:12px max(5vw,16px);background:var(--surface);border-bottom:1px solid var(--trait)}
+nav a{flex:none;color:var(--prim);text-decoration:none;font-weight:700;padding:8px 12px;border-radius:8px;background:var(--prim-doux)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+.prep{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+.prep h2,section h2{font-size:clamp(24px,3vw,32px)}
+.prep ul{margin:12px 0 0;padding-left:20px}.prep li{margin:4px 0}
+pre{overflow-x:auto;background:var(--alt);border:1px solid var(--trait);border-radius:8px;padding:12px;margin:8px 0 0;font:14px/1.5 ui-monospace,Consolas,monospace}
+.code{position:relative}.code button{position:absolute;top:6px;right:6px;min-height:36px;padding:0 10px;font-size:14px}
+code{overflow-wrap:anywhere;font:0.92em ui-monospace,Consolas,monospace;background:var(--alt);padding:1px 4px;border-radius:4px}
+header code{background:#0F1A30;color:#E8ECF2}
+.note-rouge{border-left:4px solid var(--or);background:var(--or-doux);padding:10px 14px;border-radius:0 8px 8px 0;margin-top:12px}
+section{border-top:1px solid var(--trait)}
+section h2 small{font:16px 'Atkinson Hyperlegible',sans-serif;color:var(--att);margin-left:8px}
+.ligne{background:var(--surface);border:1px solid var(--trait);border-radius:12px;padding:16px;margin-top:14px;display:grid;gap:12px}
+.ligne[hidden]{display:none}
+.tete{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.tete h3{font-size:22px}
+.pas{font-size:14px;padding:2px 10px;border-radius:999px;background:var(--alt);color:var(--att)}
+.pas.demo{background:var(--prim-doux);color:var(--prim)}.pas.vraies{background:var(--or-doux);color:var(--or)}
+.ga{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 24px}
+.ga div span{display:block;font-size:14px;color:var(--att)}
+.chk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px;border-radius:10px;background:var(--alt);border-left:5px solid var(--trait)}
+.chk[data-s=ok]{border-left-color:var(--ok);background:var(--ok-doux)}
+.chk[data-s=ko]{border-left-color:var(--ko);background:var(--ko-doux)}
+.lab{font-weight:700;min-width:5.5em}
+.seg{display:inline-flex}
+.seg button{border-radius:0;min-width:56px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
+.seg button[data-v=ok][aria-pressed=true]{background:var(--ok);color:var(--surface);border-color:var(--ok)}
+.seg button[data-v=ko][aria-pressed=true]{background:var(--ko);color:var(--surface);border-color:var(--ko)}
+.chk input,.chk select{font:16px 'Atkinson Hyperlegible',sans-serif;min-height:44px;padding:0 10px;border:1px solid var(--trait);border-radius:8px;background:var(--surface);color:var(--texte)}
+.chrono{display:inline-flex;align-items:center;gap:6px}
+.chrono input{width:5.5em}
+.chrono input.trop{border:2px solid var(--ko);color:var(--ko);font-weight:700}
+.go.marche{background:var(--or);color:var(--surface);border-color:var(--or)}
+.chk .vp{width:9em}.chk .col{width:13em}.chk .note{flex:1 1 220px}
+#confirme,#repli{margin-top:12px;background:#0F1A30;border:1px solid #3B4A66;border-radius:8px;padding:12px}
+#confirme[hidden],#repli[hidden]{display:none}
+#repli textarea{width:100%;height:180px;font:14px ui-monospace,Consolas,monospace;background:#0b1424;color:#fff;border:0}
+footer{color:var(--att);font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="in">
+  <h1>Cahier de recette 2.1 et 3.5</h1>
+  <p>Ce qui reste à jouer à la main pour clore deux stories dont le code est livré. <b>2.1</b> : les gestes interactifs qui confirment ce que Claude Code envoie aux hooks. <b>3.5</b> : la synchro automatique vue depuis deux PC. Cocher OK ou KO, noter le constat, puis copier le compte rendu et le donner à Claude. Le dépôt est public : aucun nom de projet réel ni texte de prompt dans les constats.</p>
+  <div class="meta">
+   <label for="f-date">Date de la recette<input id="f-date" type="date"></label>
+   <label for="f-ver">Version installée<input id="f-ver" value="v0.9.0"></label>
+   <label for="f-cc">Version de Claude Code<input id="f-cc" placeholder="claude --version"></label>
+  </div>
+  <div class="bilan" aria-live="polite">
+   <div class="barre" aria-hidden="true"><span class="b-ok" id="b-ok"></span><span class="b-ko" id="b-ko"></span></div>
+   <div class="chiffres"><span class="c-ok"><b id="n-ok">0</b>OK</span><span class="c-ko"><b id="n-ko">0</b>KO</span><span class="c-af"><b id="n-af">0</b>à faire</span></div>
+  </div>
+  <div class="outils">
+   <button type="button" id="copier">Copier le compte rendu</button>
+   <button type="button" class="sec filtre" data-f="tout" aria-pressed="true">Tout</button>
+   <button type="button" class="sec filtre" data-f="af" aria-pressed="false">À faire</button>
+   <button type="button" class="sec filtre" data-f="ko" aria-pressed="false">KO seulement</button>
+   <button type="button" class="sec" id="raz">Tout effacer</button>
+  </div>
+  <div id="confirme" role="alertdialog" aria-label="Confirmer l'effacement" hidden>
+   <p style="margin:0 0 10px">Effacer toutes les saisies de ce cahier ? Elles ne sont gardées que dans ce navigateur.</p>
+   <button type="button" id="raz-oui">Effacer</button> <button type="button" class="sec" id="raz-non">Annuler</button>
+  </div>
+  <div id="repli" hidden><p style="margin:0 0 8px">Copie refusée par le navigateur : sélectionnez le texte puis Ctrl+C.</p><textarea id="repli-txt" aria-label="Compte rendu en Markdown" readonly></textarea></div>
+ </div>
+</header>
+<nav class="scroll" aria-label="Sections"><a href="#prep">Préparation</a><a href="#bloc-A">A. Story 2.1</a><a href="#bloc-B">B. Story 3.5</a><a href="#apres">Après</a><a href="#reste">Le reste</a></nav>
+
+<div class="band" id="prep"><div class="in prep">
+ <div>
+  <h2>Préparation</h2>
+  <ul>
+   <li><b>Bloc A</b> (environ 10 min) : sur un seul PC, dans <b>Windows Terminal ou PowerShell</b>, pas dans l'app de bureau (le geste A6 ferme une fenêtre de terminal).</li>
+   <li><b>Bloc B</b> (environ 30 min, dont 15 d'attente) : sur les deux PC. Le portable a besoin de Git, uv, et d'un accès Git au dépôt de données privé.</li>
+   <li>Les gestes A ne produisent rien à lire à l'écran : un hook de capture enregistre ce que Claude Code envoie. C'est Claude qui lira les captures ensuite. OK veut dire « geste fait comme décrit ».</li>
+   <li>Ne rien supprimer avant que Claude ait traité les captures (voir <a href="#apres">Après</a>).</li>
+  </ul>
+  <p class="note-rouge">Les hooks du pilotage tournent aussi dans le bac à sable : il peut apparaître dans l'appli comme projet à classer. Sans effet sur la capture.</p>
+ </div>
+ <div>
+  <h2>Lancer la session A</h2>
+  <p style="margin:12px 0 0">Dans une fenêtre PowerShell, mode de permission par défaut pour que les demandes d'autorisation s'affichent. Si Claude Code demande de faire confiance au dossier ou d'activer ses hooks : accepter (ce sont les hooks de capture).</p>
+  <div class="code"><pre id="c-lance">Set-Location "$HOME\Documents\GitHub\_sandbox\capture-payloads"
+claude --permission-mode default</pre><button type="button" class="cp" data-c="c-lance">Copier</button></div>
+ </div>
+</div></div>
+
+<main id="blocs">
+<section class="band" id="bloc-A"><div class="in">
+ <h2>A. Story 2.1 : gestes de capture<small id="cpt-A"></small></h2>
+
+ <article class="ligne" id="l-A1">
+  <div class="tete"><h3>A1 · Question à choix</h3><span class="pas demo">session A</span></div>
+  <div class="ga"><div><span>Geste</span>Taper : <code>Utilise l'outil AskUserQuestion pour me demander si je préfère le thé ou le café.</code> Quand la question s'affiche, attendre 10 s, puis répondre.</div><div><span>Attendu</span>La question à choix s'affiche. Noter si une notification Windows ou un son est apparu pendant l'attente.</div></div>
+  <div class="chk" data-k="A1-0" data-e="Geste"></div>
+ </article>
+
+ <article class="ligne" id="l-A2">
+  <div class="tete"><h3>A2 · Demande de permission</h3><span class="pas demo">session A</span></div>
+  <div class="ga"><div><span>Geste</span>Taper : <code>Crée le fichier essai2.txt contenant le mot bonjour.</code> Quand la demande d'autorisation s'affiche, attendre 10 s, puis <b>refuser</b>. Si Claude crée le fichier sans demander : taper <code>Supprime le fichier essai.txt avec la commande rm.</code> et refuser cette demande-là.</div><div><span>Attendu</span>Une demande d'autorisation s'affiche et le refus est pris en compte. Noter dans le constat laquelle des deux phrases a déclenché la demande.</div></div>
+  <div class="chk" data-k="A2-0" data-e="Geste"></div>
+ </article>
+
+ <article class="ligne" id="l-A3">
+  <div class="tete"><h3>A3 · /clear</h3><span class="pas demo">session A</span></div>
+  <div class="ga"><div><span>Geste</span>Taper <code>/clear</code>.</div><div><span>Attendu</span>La conversation repart à vide. Capture la fin de session après un clear et le démarrage qui suit.</div></div>
+  <div class="chk" data-k="A3-0" data-e="Geste"></div>
+ </article>
+
+ <article class="ligne" id="l-A4">
+  <div class="tete"><h3>A4 · /compact</h3><span class="pas demo">session A</span></div>
+  <div class="ga"><div><span>Geste</span>Taper <code>Dis bonjour.</code>, attendre la réponse, puis taper <code>/compact</code>.</div><div><span>Attendu</span>La compaction se termine et la session continue.</div></div>
+  <div class="chk" data-k="A4-0" data-e="Geste"></div>
+ </article>
+
+ <article class="ligne" id="l-A5">
+  <div class="tete"><h3>A5 · /exit</h3><span class="pas demo">session A</span></div>
+  <div class="ga"><div><span>Geste</span>Taper <code>/exit</code>. Garder la fenêtre ouverte, elle sert aux vérifications de A6.</div><div><span>Attendu</span>Claude Code se ferme proprement.</div></div>
+  <div class="chk" data-k="A5-0" data-e="Geste"></div>
+ </article>
+
+ <article class="ligne" id="l-A6">
+  <div class="tete"><h3>A6 · Fermer la fenêtre sans /exit</h3><span class="pas vraies">session B</span></div>
+  <div class="ga"><div><span>Geste</span>Ouvrir une <b>nouvelle fenêtre</b> PowerShell (pas un onglet), y lancer la même commande que pour la session A, taper <code>Dis bonjour.</code>, attendre la réponse, puis <b>fermer la fenêtre avec la croix</b>. Attendre une minute, puis jouer les deux vérifications ci-dessous dans la première fenêtre.</div><div><span>Attendu</span>Coller dans le constat ce que les deux commandes affichent. Témoin : une ligne veut dire que le processus détaché a survécu à la fermeture. Fiche de session : une ligne <code>vivant = False</code> veut dire que la fiche de la session fermée est restée.</div></div>
+  <p style="margin:0">Le processus témoin a-t-il survécu ?</p>
+  <div class="code"><pre id="c-temoin">Get-ChildItem "$env:LOCALAPPDATA\pilotage-projets\capture\temoin-*" | Where-Object LastWriteTime -gt (Get-Date).AddMinutes(-10)</pre><button type="button" class="cp" data-c="c-temoin">Copier</button></div>
+  <p style="margin:0">La fiche de la session fermée est-elle restée ?</p>
+  <div class="code"><pre id="c-fiche">Get-ChildItem "$HOME\.claude\sessions\*.json" | ForEach-Object { $s = Get-Content $_.FullName -Raw | ConvertFrom-Json; [pscustomobject]@{ pid = $s.pid; vivant = [bool](Get-Process -Id $s.pid -ErrorAction SilentlyContinue); dossier = Split-Path $s.cwd -Leaf } } | Where-Object dossier -eq 'capture-payloads'</pre><button type="button" class="cp" data-c="c-fiche">Copier</button></div>
+  <div class="chk" data-k="A6-0" data-e="Témoin"></div>
+  <div class="chk" data-k="A6-1" data-e="Fiche"></div>
+ </article>
+</div></section>
+
+<section class="band" id="bloc-B"><div class="in">
+ <h2>B. Story 3.5 : synchro automatique sur deux PC<small id="cpt-B"></small></h2>
+
+ <article class="ligne" id="l-B1">
+  <div class="tete"><h3>B1 · Installer sur le portable</h3><span class="pas vraies">portable</span></div>
+  <div class="ga"><div><span>Geste</span>Sur le portable : cloner ou mettre à jour le dépôt de configuration privé (<code>claude-config</code>) dans <code>Documents\GitHub</code>, puis lancer <code>restaurer</code> depuis ce dossier. Redémarrer Claude Code ensuite.</div><div><span>Attendu</span><code>restaurer</code> se termine sans erreur (installe le pilotage v0.9.0, fusionne les hooks, crée la tâche). En cas d'erreur, coller le message dans le constat.</div></div>
+  <div class="code"><pre id="c-restaurer">Set-Location "$HOME\Documents\GitHub\claude-config"
+git pull
+.\sync.ps1 restaurer</pre><button type="button" class="cp" data-c="c-restaurer">Copier</button></div>
+  <div class="chk" data-k="B1-0" data-e="Portable"></div>
+ </article>
+
+ <article class="ligne" id="l-B2">
+  <div class="tete"><h3>B2 · La tâche est conforme</h3><span class="pas vraies">deux PC</span></div>
+  <div class="ga"><div><span>Geste</span>Sur chaque PC, dans PowerShell, jouer la commande ci-dessous.</div><div><span>Attendu</span>Code <code>0</code> (ou <code>267009</code> si elle tourne à cet instant ; <code>267011</code> = jamais lancée : attendre 15 min) ; <code>demarre=True continue=True</code> ; limite <code>PT10M</code> ; instances <code>IgnoreNew</code> ; rattrapage <code>True</code> ; répétition <code>PT15M</code> ; une seule tâche. La tour est déjà conforme (vérifié par Claude le 2026-12-21).</div></div>
+  <div class="code"><pre id="c-tache">$t = Get-ScheduledTask pilotage-projets-sync; $i = $t | Get-ScheduledTaskInfo; $s = $t.Settings
+"Etat $($t.State) · dernier passage $($i.LastRunTime) · code $($i.LastTaskResult) · prochain $($i.NextRunTime)"
+"Batterie : demarre=$(-not $s.DisallowStartIfOnBatteries) continue=$(-not $s.StopIfGoingOnBatteries) · limite $($s.ExecutionTimeLimit) · instances $($s.MultipleInstances) · rattrapage $($s.StartWhenAvailable)"
+"Repetition $($t.Triggers[0].Repetition.Interval) · nombre de taches $(@(Get-ScheduledTask | Where-Object TaskName -like 'pilotage-projets*').Count)"</pre><button type="button" class="cp" data-c="c-tache">Copier</button></div>
+  <div class="chk" data-k="B2-0" data-e="Tour"></div>
+  <div class="chk" data-k="B2-1" data-e="Portable"></div>
+ </article>
+
+ <article class="ligne" id="l-B3">
+  <div class="tete"><h3>B3 · Deux restaurer, une seule tâche</h3><span class="pas vraies">portable</span></div>
+  <div class="ga"><div><span>Geste</span>Sur le portable, relancer <code>.\sync.ps1 restaurer</code>, puis rejouer la commande de B2.</div><div><span>Attendu</span><code>nombre de taches 1</code>.</div></div>
+  <div class="chk" data-k="B3-0" data-e="Portable"></div>
+ </article>
+
+ <article class="ligne" id="l-B4">
+  <div class="tete"><h3>B4 · Chaque PC voit l'autre sans rien faire</h3><span class="pas vraies">deux PC</span></div>
+  <div class="ga"><div><span>Geste</span>Laisser les deux PC allumés au moins 15 min après B1, sans lancer de synchro à la main. Puis, sur chaque PC, jouer la commande ci-dessous, et ouvrir l'appli.</div><div><span>Attendu</span>Deux noms de PC dans la liste, chacun avec un compte non nul. Dans l'appli, aucune alerte « sans nouvelles » pour l'autre PC.</div></div>
+  <div class="code"><pre id="c-donnees">git -C "$env:LOCALAPPDATA\pilotage-projets\donnees" log -200 --format=%s | ForEach-Object { if ($_ -match '^etat\(([^)]+)\)') { $Matches[1] } } | Group-Object | Select-Object Count, Name</pre><button type="button" class="cp" data-c="c-donnees">Copier</button></div>
+  <div class="chk" data-k="B4-0" data-e="Vu de la tour"></div>
+  <div class="chk" data-k="B4-1" data-e="Vu du portable"></div>
+ </article>
+</div></section>
+</main>
+
+<div class="band" id="apres"><div class="in prep">
+ <div>
+  <h2>Après</h2>
+  <ul>
+   <li>Cliquer sur « Copier le compte rendu » et le coller dans une session Claude Code ouverte sur <code>pilotage-projets</code>, avec ce message : <code>Recette 2.1 et 3.5 jouée, compte rendu ci-dessous : nettoie les captures, confirme les fixtures et clos les stories.</code></li>
+   <li>Claude lira les captures du jour, les nettoiera, retirera la marque « à confirmer » des 4 exemples concernés, mettra la doc à jour et clora 2.1. Pour 3.5, il consignera la recette.</li>
+   <li><b>Ensuite seulement</b>, Claude donnera la commande pour supprimer les captures brutes (elles contiennent de vrais prompts) et le bac à sable.</li>
+  </ul>
+ </div>
+ <div id="reste">
+  <h2>Le reste en attente</h2>
+  <ul>
+   <li><b>6.1</b> : étiqueter les 300 cas du jeu déjà extrait.</li>
+   <li><b>6.2</b> : banc de latence sur le portable (après B1).</li>
+   <li><b>6.3</b> : fiabilité sur 50 sessions réelles.</li>
+   <li><b>6.4 partie B</b> : recette de l'appli, cahier <code>cahier-6-4.html</code> dans ce dossier.</li>
+   <li><b>6.5</b> : release v1.0.0, possible quand 6.1 à 6.4 sont finies et que les deux PC sont installés. Environ 15 min de travail pour Claude.</li>
+   <li><b>P1.9</b> : dépôt privé de mémoire partagée et recette multi-agents.</li>
+  </ul>
+ </div>
+</div></div>
+
+<footer class="band"><div class="in">Sources : <code>docs/capture-payloads.md</code> (section « À confirmer par les gestes de l'utilisateur »), <code>tests/fixtures/payloads/LISEZMOI.md</code>, <code>docs/installation.md</code> (tâche planifiée, story 3.5). Les saisies restent dans ce navigateur seulement : copiez le compte rendu à la fin de chaque séance.</div></footer>
+
+<script>
+{
+const CLE='recette-2-1-3-5-v1';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ESSAIS=[...document.querySelectorAll('.chk')].map(el=>{
+ const art=el.closest('article');
+ return {el,k:el.dataset.k,e:el.dataset.e,art,titre:art.querySelector('h3').textContent,bloc:art.closest('section').id.slice(5)};
+});
+let S={c:{}};
+
+ESSAIS.forEach(x=>{
+ x.el.dataset.s='';
+ x.el.innerHTML=`<span class="lab">${esc(x.e)}</span>
+ <span class="seg" role="group" aria-label="Résultat ${esc(x.titre)}, ${esc(x.e)}"><button type="button" data-k="${x.k}" data-v="ok" aria-pressed="false">OK</button><button type="button" data-k="${x.k}" data-v="ko" aria-pressed="false">KO</button></span>
+ <input class="note" id="${x.k}-note" aria-label="Constat, ${esc(x.titre)}, ${esc(x.e)}" placeholder="Constat">`;
+});
+
+const etat=k=>S.c[k]||(S.c[k]={s:'',note:''});
+const sauver=()=>{try{localStorage.setItem(CLE,JSON.stringify(S))}catch(e){}};
+const trouver=k=>ESSAIS.find(x=>x.k===k);
+
+function peindre(x){
+ const c=etat(x.k);
+ x.el.dataset.s=c.s;
+ x.el.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===c.s)));
+ const i=$(x.k+'-note');if(document.activeElement!==i)i.value=c.note||'';
+}
+let filtre='tout';
+function filtrer(){
+ document.querySelectorAll('article.ligne').forEach(art=>{
+  const xs=ESSAIS.filter(x=>x.art===art);
+  art.hidden=!(filtre==='tout'||xs.some(x=>filtre==='ko'?etat(x.k).s==='ko':!etat(x.k).s));
+ });
+}
+function bilan(){
+ let ok=0,ko=0;
+ ESSAIS.forEach(x=>{const s=etat(x.k).s;if(s==='ok')ok++;else if(s==='ko')ko++});
+ const n=ESSAIS.length;
+ $('n-ok').textContent=ok;$('n-ko').textContent=ko;$('n-af').textContent=n-ok-ko;
+ $('b-ok').style.width=(100*ok/n)+'%';$('b-ko').style.width=(100*ko/n)+'%';
+ ['A','B'].forEach(b=>{const xs=ESSAIS.filter(x=>x.bloc===b);$('cpt-'+b).textContent=`${xs.filter(x=>etat(x.k).s).length} / ${xs.length} joués`});
+ filtrer();
+}
+function tout(){
+ $('f-date').value=S.date||'';$('f-ver').value=S.ver||'v0.9.0';$('f-cc').value=S.cc||'';
+ ESSAIS.forEach(peindre);bilan();
+}
+
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;
+ if(b.dataset.v){const c=etat(b.dataset.k);c.s=c.s===b.dataset.v?'':b.dataset.v;peindre(trouver(b.dataset.k));bilan();sauver();return}
+ if(b.classList.contains('filtre')){filtre=b.dataset.f;document.querySelectorAll('.filtre').forEach(f=>f.setAttribute('aria-pressed',String(f===b)));filtrer();return}
+ if(b.classList.contains('cp')){navigator.clipboard.writeText($(b.dataset.c).textContent).then(()=>{b.textContent='Copié';setTimeout(()=>b.textContent='Copier',2000)},()=>{const r=document.createRange();r.selectNodeContents($(b.dataset.c));getSelection().removeAllRanges();getSelection().addRange(r)});return}
+});
+document.addEventListener('input',ev=>{
+ const el=ev.target,m=/^(.+-\d+)-note$/.exec(el.id);
+ if(m){etat(m[1]).note=el.value;sauver();return}
+ if(el.id==='f-date')S.date=el.value;else if(el.id==='f-ver')S.ver=el.value;else if(el.id==='f-cc')S.cc=el.value;else return;
+ sauver();
+});
+
+const cell=s=>String(s||'').replace(/\|/g,'\\|').replace(/\s+/g,' ').trim();
+function rendu(){
+ let ok=0,ko=0;ESSAIS.forEach(x=>{const s=etat(x.k).s;if(s==='ok')ok++;else if(s==='ko')ko++});
+ const lignes=ESSAIS.map(x=>{const c=etat(x.k);return `| ${cell(x.titre)} | ${cell(x.e)} | ${c.s==='ok'?'OK':c.s==='ko'?'KO':'à faire'} | ${cell(c.note)} |`});
+ return `# Recette des stories 2.1 et 3.5 : ${S.date||'date à compléter'}\n\n- Version du pilotage installée : ${S.ver||'v0.9.0'}\n- Version de Claude Code : ${S.cc||'non notée'}\n- Bilan : ${ok} OK, ${ko} KO, ${ESSAIS.length-ok-ko} à faire, sur ${ESSAIS.length} essais\n\n| Ligne | Essai | Résultat | Constat |\n|---|---|---|---|\n${lignes.join('\n')}\n`;
+}
+$('copier').addEventListener('click',()=>{
+ const md=rendu(),b=$('copier');
+ navigator.clipboard.writeText(md).then(()=>{b.textContent='Copié';$('repli').hidden=true;setTimeout(()=>b.textContent='Copier le compte rendu',2000)},()=>{$('repli').hidden=false;$('repli-txt').value=md;$('repli-txt').select()});
+});
+$('raz').addEventListener('click',()=>{$('confirme').hidden=false;$('raz-non').focus()});
+$('raz-non').addEventListener('click',()=>{$('confirme').hidden=true;$('raz').focus()});
+$('raz-oui').addEventListener('click',()=>{S={c:{},date:S.date};$('confirme').hidden=true;tout();sauver();$('raz').focus()});
+
+addEventListener('claude:export',e=>e.detail.setRows('#blocs',ESSAIS.map(x=>{const c=etat(x.k);return{'Ligne':x.titre,'Essai':x.e,'Résultat':c.s==='ok'?'OK':c.s==='ko'?'KO':'à faire','Constat':c.note}})));
+
+function aujourdhui(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function demarrer(data){
+ let lu=null;try{lu=JSON.parse(localStorage.getItem(CLE)||'null')}catch(e){}
+ S=(data&&data.c)?data:(lu&&lu.c?lu:{c:{}});
+ if(!S.date)S.date=aujourdhui();
+ tout();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(demarrer):demarrer(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
