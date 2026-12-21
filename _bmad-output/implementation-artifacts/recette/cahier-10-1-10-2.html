@@ -181,7 +181,7 @@ const BLOCS=[
   {id:'B5',g:"Sur l'AUTRE PC (après sync.ps1 restaurer et une synchro), ouvrir l'appli.",a:"L'attente close n'apparaît plus (clôture commune à tous les PC).",ess:['Autre PC']},
   {id:'B6',g:"Regarder la carte du projet dans l'accueil, colonne « Vous attend ».",a:"Aucun bouton « C'est fait » sur la carte : il n'existe que dans le tiroir."},
   {id:'B7',g:"Facultatif : une nouvelle ligne d'attente pour la même story (autre date) est ajoutée au journal du dépôt, puis Scan.",a:"Une nouvelle attente apparaît (autre date : la clôture ne vaut que pour l'ancienne)."},
-  {id:'B8',g:"Facultatif : forcer l'erreur, en cliquant « C'est fait » puis « Confirmer » sur une attente que la synchro a déjà retirée (deux fenêtres de l'appli).",a:"Message d'erreur « Attente inconnue ou déjà close » (400), le bouton revient à « C'est fait »."}]],
+  {id:'B8',g:"Facultatif : ouvrir le tiroir d'un projet à attente dans une première fenêtre de l'appli ; dans une seconde fenêtre, clore cette attente puis lancer Sync. Revenir à la première fenêtre sans la recharger et, si l'attente y est encore affichée, cliquer « C'est fait » puis « Confirmer ». (Deux clôtures avant la synchro ne donnent pas d'erreur : l'attente est encore dans l'état. Si la première fenêtre a déjà retiré l'attente, noter « non applicable ».)",a:"Message d'erreur « Attente inconnue ou déjà close » (400), le bouton revient à « C'est fait »."}]],
  ['C','Non-régression rapide',[
   {id:'C1',g:"Regarder un projet sans attente durable dans l'accueil, puis « À relancer » et « Rien à faire ».",a:"Le projet garde sa colonne habituelle ; « À relancer » et « Rien à faire » sont inchangés ailleurs. Le tiroir d'un projet sans attente durable n'a pas de section « Attentes durables »."}]]];
 
