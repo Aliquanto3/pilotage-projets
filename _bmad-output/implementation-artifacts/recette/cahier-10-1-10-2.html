@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cahier de recette 10.1 et 10.2</title>
+<meta name="claude:search" content="Cahier de recette de pilotage-projets pour les stories 10.1 (attentes durables lues dans le journal et le suivi de sprint des dépôts) et 10.2 (bouton « C'est fait » qui clôt une attente) : gestes à jouer sur les vrais dépôts, OK ou KO avec constat, puis compte rendu Markdown à copier. Aussi appelé plan de test, checklist de recette ou procès-verbal de test, version 0.10.0.">
+<style>
+:root{color-scheme:light dark;
+--fond:light-dark(#F6F8FB,#0F1318);--surface:light-dark(#FFFFFF,#161B22);--alt:light-dark(#ECF0F5,#1E242C);
+--trait:light-dark(#CED5DF,#333B46);--texte:light-dark(#121821,#E8ECF2);--att:light-dark(#4F5A68,#A3ADBA);
+--prim:light-dark(#1D5BC2,#8DB0F7);--prim-doux:light-dark(#E1EAFA,#1A2742);--or:light-dark(#8A5F00,#E3C26B);--or-doux:light-dark(#FBF1D6,#3A3112);
+--ok:light-dark(#1B7043,#8CC7A0);--ok-doux:light-dark(#E2F1E8,#15291D);--ko:light-dark(#B3261E,#EE8C84);--ko-doux:light-dark(#FCE4E1,#3B1C1A);
+--focus:light-dark(#1F5FD1,#9EC0FF);--encre:#1A2742;--sur-encre:#FFFFFF;--sur-encre-att:#C3CEDD}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--fond);color:var(--texte);font:16px/1.55 'Atkinson Hyperlegible',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,system-ui,sans-serif;line-height:1.1;margin:0}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header{background:var(--encre);color:var(--sur-encre)}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{color:var(--sur-encre-att);margin:8px 0 0;max-width:70ch}
+.meta{display:flex;flex-wrap:wrap;gap:12px 20px;margin-top:20px}
+.meta label{display:grid;gap:4px;font-size:14px;color:var(--sur-encre-att)}
+.meta input{background:#0F1A30;color:#fff;border:1px solid #3B4A66;border-radius:8px;padding:10px;font:16px 'Atkinson Hyperlegible',sans-serif;min-height:44px}
+.bilan{margin-top:24px;display:grid;gap:10px}
+.barre{display:flex;height:28px;border-radius:8px;overflow:hidden;background:#2E394D}
+.barre span{display:block;height:100%;transition:width .3s}
+.barre .b-ok{background:#8CC7A0}.barre .b-ko{background:#EE8C84}
+.chiffres{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px}
+.chiffres b{font-family:Sora,sans-serif;font-size:28px;margin-right:6px}
+.c-ok b{color:#8CC7A0}.c-ko b{color:#EE8C84}.c-af b{color:#fff}
+.outils{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--trait);background:var(--surface);color:var(--texte);cursor:pointer}
+header button{background:#E8ECF2;color:#0F1318;border:0;font-weight:700}
+header button.sec{background:transparent;color:#fff;border:1px solid #67717E}
+header button[aria-pressed=true]{background:#8DB0F7;color:#0A1733}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+nav.scroll{display:flex;gap:8px;overflow-x:auto;padding:12px max(5vw,16px);background:var(--surface);border-bottom:1px solid var(--trait)}
+nav a{flex:none;color:var(--prim);text-decoration:none;font-weight:700;padding:8px 12px;border-radius:8px;background:var(--prim-doux)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+.prep{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+.prep h2,section h2{font-size:clamp(24px,3vw,32px)}
+.prep ul{margin:12px 0 0;padding-left:20px}.prep li{margin:4px 0}
+pre{overflow-x:auto;background:var(--alt);border:1px solid var(--trait);border-radius:8px;padding:12px;margin:8px 0 0;font:14px/1.5 ui-monospace,Consolas,monospace}
+.code{position:relative}.code button{position:absolute;top:6px;right:6px;min-height:36px;padding:0 10px;font-size:14px}
+code{overflow-wrap:anywhere;font:0.92em ui-monospace,Consolas,monospace;background:var(--alt);padding:1px 4px;border-radius:4px}
+header code{background:#0F1A30;color:#E8ECF2}
+.note-rouge{border-left:4px solid var(--or);background:var(--or-doux);padding:10px 14px;border-radius:0 8px 8px 0;margin-top:12px}
+section{border-top:1px solid var(--trait)}
+section h2 small{font:16px 'Atkinson Hyperlegible',sans-serif;color:var(--att);margin-left:8px}
+.ligne{background:var(--surface);border:1px solid var(--trait);border-radius:12px;padding:16px;margin-top:14px;display:grid;gap:12px}
+.ligne[hidden]{display:none}
+.tete{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.tete h3{font-size:22px}
+.pas{font-size:14px;padding:2px 10px;border-radius:999px;background:var(--alt);color:var(--att)}
+.pas.demo{background:var(--prim-doux);color:var(--prim)}.pas.vraies{background:var(--or-doux);color:var(--or)}
+.ga{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 24px}
+.ga div span{display:block;font-size:14px;color:var(--att)}
+.chk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px;border-radius:10px;background:var(--alt);border-left:5px solid var(--trait)}
+.chk[data-s=ok]{border-left-color:var(--ok);background:var(--ok-doux)}
+.chk[data-s=ko]{border-left-color:var(--ko);background:var(--ko-doux)}
+.lab{font-weight:700;min-width:5.5em}
+.seg{display:inline-flex}
+.seg button{border-radius:0;min-width:56px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
+.seg button[data-v=ok][aria-pressed=true]{background:var(--ok);color:var(--surface);border-color:var(--ok)}
+.seg button[data-v=ko][aria-pressed=true]{background:var(--ko);color:var(--surface);border-color:var(--ko)}
+.chk input,.chk select{font:16px 'Atkinson Hyperlegible',sans-serif;min-height:44px;padding:0 10px;border:1px solid var(--trait);border-radius:8px;background:var(--surface);color:var(--texte)}
+.chrono{display:inline-flex;align-items:center;gap:6px}
+.chrono input{width:5.5em}
+.chrono input.trop{border:2px solid var(--ko);color:var(--ko);font-weight:700}
+.go.marche{background:var(--or);color:var(--surface);border-color:var(--or)}
+.chk .vp{width:9em}.chk .col{width:13em}.chk .note{flex:1 1 220px}
+#confirme,#repli{margin-top:12px;background:#0F1A30;border:1px solid #3B4A66;border-radius:8px;padding:12px}
+#confirme[hidden],#repli[hidden]{display:none}
+#repli textarea{width:100%;height:180px;font:14px ui-monospace,Consolas,monospace;background:#0b1424;color:#fff;border:0}
+footer{color:var(--att);font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="in">
+  <h1>Cahier de recette 10.1 et 10.2</h1>
+  <p>Attentes durables (10.1) et bouton « C'est fait » (10.2), livrés en v0.10.0 : jouer chaque geste sur les vrais dépôts, cocher OK ou KO, noter le constat, puis copier le compte rendu dans <code>_bmad-output/implementation-artifacts/recette/10-1-10-2-&lt;date&gt;.md</code>. Le dépôt est public : aucun nom de dépôt réel, aucun prénom, aucun chemin personnel dans les constats.</p>
+  <div class="meta">
+   <label for="f-date">Date de la recette<input id="f-date" type="date"></label>
+   <label for="f-ver">Version installée<input id="f-ver" value="v0.10.0"></label>
+   <label for="f-nav">Navigateur<input id="f-nav" placeholder="Edge, Chrome"></label>
+  </div>
+  <div class="bilan" aria-live="polite">
+   <div class="barre" aria-hidden="true"><span class="b-ok" id="b-ok"></span><span class="b-ko" id="b-ko"></span></div>
+   <div class="chiffres"><span class="c-ok"><b id="n-ok">0</b>OK</span><span class="c-ko"><b id="n-ko">0</b>KO</span><span class="c-af"><b id="n-af">0</b>à faire</span></div>
+  </div>
+  <div class="outils">
+   <button type="button" id="copier">Copier le compte rendu</button>
+   <button type="button" class="sec filtre" data-f="tout" aria-pressed="true">Tout</button>
+   <button type="button" class="sec filtre" data-f="af" aria-pressed="false">À faire</button>
+   <button type="button" class="sec filtre" data-f="ko" aria-pressed="false">KO seulement</button>
+   <button type="button" class="sec" id="raz">Tout effacer</button>
+  </div>
+  <div id="confirme" role="alertdialog" aria-label="Confirmer l'effacement" hidden>
+   <p style="margin:0 0 10px">Effacer toutes les saisies de ce cahier ? Elles ne sont gardées que dans ce navigateur.</p>
+   <button type="button" id="raz-oui">Effacer</button> <button type="button" class="sec" id="raz-non">Annuler</button>
+  </div>
+  <div id="repli" hidden><p style="margin:0 0 8px">Copie refusée par le navigateur : sélectionnez le texte puis Ctrl+C.</p><textarea id="repli-txt" aria-label="Compte rendu en Markdown" readonly></textarea></div>
+ </div>
+</header>
+<nav class="scroll" aria-label="Sections"><a href="#prep">Préparation</a><a href="#bloc-A">A. Story 10.1</a><a href="#bloc-B">B. Story 10.2</a><a href="#bloc-C">C. Non-régression</a><a href="#apres">Après</a><a href="#reste">Le reste</a></nav>
+
+<div class="band" id="prep"><div class="in prep">
+ <div>
+  <h2>Préparation</h2>
+  <ul>
+   <li><b>Pas de jeu de démo</b> : <code>outils/jeu_demo.py</code> ne produit aucune attente durable. La recette se fait sur les vrais dépôts suivis, dont la branche par défaut porte un <code>run-autonome.md</code> et un <code>sprint-status.yaml</code>.</li>
+   <li><b>Repérer une attente réelle</b> : un dépôt dont le journal se termine par une attente humaine (la dernière ligne d'une story dit « attente humaine »), ou une story <code>(humaine)</code> en <code>ready-for-dev</code>. Une fois l'appli lancée, le tiroir du projet la montre dans « Attentes durables ».</li>
+   <li><b>Deux PC</b> : le runtime 0.10.0 est installé sur ce PC. <b>Sur l'autre PC, lancer d'abord <code>sync.ps1 restaurer</code></b> (installation du runtime 0.10.0), avant les gestes à deux PC (B5).</li>
+   <li>Sur ce PC, le fichier <code>~/.claude/pilotage/desactive</code> est posé : les hooks sont inertes, mais la tâche planifiée <code>pilotage-projets-sync</code> tourne. Les attentes durables ne viennent pas des hooks : elles se lisent par le scan.</li>
+   <li>Thèmes clair et sombre au choix ; noter le navigateur en en-tête.</li>
+   <li>Ne rien noter de réel dans les constats : écrire « un dépôt », « la story N.M ».</li>
+  </ul>
+  <p class="note-rouge">Le bouton « C'est fait » écrit une clôture partagée par tous les PC. Si vous la jouez sur une attente réelle, elle disparaît vraiment de « Vous attend » (pas d'annulation : seule une nouvelle ligne de journal pour la même story la rouvre). Choisir de préférence une attente déjà traitée.</p>
+ </div>
+ <div>
+  <h2>Lancer</h2>
+  <p style="margin:12px 0 0">Depuis le dépôt (ou, avec le runtime installé, remplacer par <code>~/.claude/pilotage/lancer.py</code> sous l'interpréteur du runtime) :</p>
+  <div class="code"><pre id="cmd1">uv run python lancer.py scan    # inventaire de ce PC, rien n'est poussé
+uv run python lancer.py sync    # scan, copie, commit et push vers la branche donnees
+uv run python lancer.py appli   # ouvre l'appli dans le navigateur (127.0.0.1)</pre><button type="button" class="cp" data-c="cmd1">Copier</button></div>
+  <p style="margin:12px 0 0">Dans l'appli, « Scan » et « Sync » se lancent aussi par leurs boutons. La tâche planifiée refait la synchro toutes les 15 min.</p>
+  <p style="margin:12px 0 0">Vérifier une clôture dans le dépôt de données (celui que désigne <code>depot_donnees</code> dans <code>config.json</code>, cloné sous la racine locale du pilotage) :</p>
+  <div class="code"><pre id="cmd2">Get-ChildItem -Recurse "&lt;clone local de donnees&gt;\donnees\attentes-closes" -Filter *.json</pre><button type="button" class="cp" data-c="cmd2">Copier</button></div>
+ </div>
+</div></div>
+
+<main id="blocs"></main>
+
+<div class="band" id="apres"><div class="in prep">
+ <div>
+  <h2>Après</h2>
+  <ul>
+   <li>Cliquer sur « Copier le compte rendu » et le coller dans une session Claude Code ouverte sur <code>pilotage-projets</code>, avec ce message : <code>Recette 10.1 et 10.2 jouée, compte rendu ci-dessous : consigne-la et clos les stories.</code></li>
+   <li>Un KO ouvre un correctif (<code>specs/r-&lt;id&gt;.md</code>) avant d'élargir la version.</li>
+   <li>Si une clôture a été jouée pour de vrai, elle reste : la rouvrir demande une nouvelle ligne d'attente dans le journal du dépôt.</li>
+  </ul>
+ </div>
+ <div id="reste">
+  <h2>Le reste en attente</h2>
+  <p style="margin:12px 0 0">Limites connues, relevées par les revues :</p>
+  <ul>
+   <li>Tiroir ouvert : une attente apparue entre-temps ne s'y ajoute pas avant la réouverture ; seules les attentes closes en sont retirées.</li>
+   <li>Après la dernière clôture, le titre de section « Attentes durables » reste affiché sur une liste vide jusqu'à la réouverture du tiroir.</li>
+   <li>Une clôture rejetée par la synchro (<code>cloture-differente</code>) reste « Clôture en attente de synchro » jusqu'à la réouverture du tiroir.</li>
+   <li>Pas d'annulation d'une clôture, et pas d'affichage des attentes closes à la main.</li>
+   <li>Au-delà de 200 clôtures pour un projet, seules les 200 plus récentes comptent : une très ancienne attente peut réapparaître.</li>
+   <li>Deux clics « Confirmer » avant la synchro peuvent déposer deux fichiers de clôture de même clé (doublon inoffensif).</li>
+   <li><b>Hors de ce dépôt</b> : le skill <code>suivi-depots</code> doit désormais renvoyer à l'appli pour les attentes (décision 6 de la fiche 10.1) au lieu de les recalculer.</li>
+  </ul>
+ </div>
+</div></div>
+
+<footer class="band"><div class="in">Sources : <code>specs/10-1-attentes-durables.md</code>, <code>specs/10-2-cloture-manuelle.md</code> (critères d'acceptation et sections Revue), <code>README.md</code>, <code>docs/installation.md</code>. Les saisies restent dans ce navigateur seulement : copiez le compte rendu à la fin de chaque séance.</div></footer>
+
+<script>
+{
+const BLOCS=[
+ ['A','Story 10.1 : lecture des attentes durables',[
+  {id:'A1',g:"Lancer un Scan puis ouvrir l'appli. Repérer un projet sans session ouverte dont le journal du dépôt se termine par une attente humaine.",a:"Le projet est dans « Vous attend ». Son libellé est fabriqué, de la forme « recette de la story N.M (journal du JJ/MM) » ou « décision du run (journal du JJ/MM) » (selon le type : recette, décision, annotation, accès, attente). La ligne méta montre « depuis … » sans nom de PC."},
+  {id:'A2',g:"Comparer le libellé affiché à la dernière ligne du journal du dépôt.",a:"Aucune phrase du journal n'est recopiée à l'écran : seul le libellé fabriqué apparaît (type, story, date du journal)."},
+  {id:'A3',g:"Ouvrir le tiroir de ce projet.",a:"Une section « Attentes durables » liste toutes les attentes du projet. La plus ancienne est celle de la carte ; les autres sont listées dans le tiroir. Chaque ligne porte un bouton « C'est fait »."},
+  {id:'A4',g:"Si un dépôt a une story (humaine) en ready-for-dev sans ligne de journal, regarder son projet. Sinon, passer (non applicable : cocher OK avec le constat « sans objet »).",a:"Une attente d'origine sprint apparaît : libellé « … (sprint-status) », sans date « depuis » précise."},
+  {id:'A5',g:"Sur un projet qui a une attente durable ET une session vivante qui tourne, regarder l'accueil.",a:"La carte reste dans « Tourne » (pas dans « Vous attend »), avec la mention « 1 attente durable » (ou « N attentes durables »). Sans session vivante, la carte retourne dans « Vous attend ». Si aucun cas ne se présente, constat « sans objet »."},
+  {id:'A6',g:"Facultatif, quand l'occasion se présente : une ligne plus récente pour la même story est ajoutée au journal (fusionnée sur la branche par défaut d'un dépôt de test, ou lors d'un vrai run). Relancer un Scan.",a:"L'attente disparaît de « Vous attend » et du tiroir au scan suivant."}]],
+ ['B','Story 10.2 : bouton « C\'est fait »',[
+  {id:'B1',g:"Dans le tiroir, section « Attentes durables », cliquer une fois sur « C'est fait ». Puis refermer le tiroir sans cliquer de nouveau, et le rouvrir.",a:"Le bouton devient « Confirmer » à la même place, rien n'est envoyé. Après fermeture et réouverture, le bouton est revenu à « C'est fait » et l'attente est toujours là."},
+  {id:'B2',g:"Cliquer « C'est fait », puis « Confirmer » (sur une attente déjà traitée, voir la note de préparation).",a:"Le texte « Clôture en attente de synchro » remplace le bouton. Aucun message d'erreur."},
+  {id:'B3',g:"Lancer la synchro (bouton Sync de l'appli, ou attendre la tâche planifiée), puis actualiser l'accueil.",a:"L'attente disparaît de « Vous attend » et du tiroir. Dans le dépôt de données, désigné par depot_donnees de config.json, un fichier donnees/attentes-closes/<projet>/<id>.json existe."},
+  {id:'B4',g:"Rouvrir le tiroir du projet, et lire le fichier de clôture.",a:"Le fichier contient seulement les champs schema, id, projet, story et depuis (pas de texte du journal). La clôture ne revient pas au scan suivant."},
+  {id:'B5',g:"Sur l'AUTRE PC (après sync.ps1 restaurer et une synchro), ouvrir l'appli.",a:"L'attente close n'apparaît plus (clôture commune à tous les PC).",ess:['Autre PC']},
+  {id:'B6',g:"Regarder la carte du projet dans l'accueil, colonne « Vous attend ».",a:"Aucun bouton « C'est fait » sur la carte : il n'existe que dans le tiroir."},
+  {id:'B7',g:"Facultatif : une nouvelle ligne d'attente pour la même story (autre date) est ajoutée au journal du dépôt, puis Scan.",a:"Une nouvelle attente apparaît (autre date : la clôture ne vaut que pour l'ancienne)."},
+  {id:'B8',g:"Facultatif : forcer l'erreur, en cliquant « C'est fait » puis « Confirmer » sur une attente que la synchro a déjà retirée (deux fenêtres de l'appli).",a:"Message d'erreur « Attente inconnue ou déjà close » (400), le bouton revient à « C'est fait »."}]],
+ ['C','Non-régression rapide',[
+  {id:'C1',g:"Regarder un projet sans attente durable dans l'accueil, puis « À relancer » et « Rien à faire ».",a:"Le projet garde sa colonne habituelle ; « À relancer » et « Rien à faire » sont inchangés ailleurs. Le tiroir d'un projet sans attente durable n'a pas de section « Attentes durables »."}]]];
+
+const CLE='recette-10-1-10-2-v1';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const essais=r=>r.ess||['Geste'];
+const LIGNES=BLOCS.flatMap(b=>b[2]);
+const TOUS=LIGNES.flatMap(r=>essais(r).map((e,i)=>({r,e,k:r.id+'-'+i})));
+let S={c:{}};
+
+const essaiHTML=(r,e,k)=>`<div class="chk" id="${k}" data-s="">
+ <span class="lab">${esc(e)}</span>
+ <span class="seg" role="group" aria-label="Résultat ${r.id} ${esc(e)}"><button type="button" data-k="${k}" data-v="ok" aria-pressed="false">OK</button><button type="button" data-k="${k}" data-v="ko" aria-pressed="false">KO</button></span>
+ <input class="note" id="${k}-note" aria-label="Constat, ${r.id} ${esc(e)}" placeholder="Constat">
+</div>`;
+
+$('blocs').innerHTML=BLOCS.map(([lettre,nom,rs])=>`<section class="band" id="bloc-${lettre}"><div class="in">
+ <h2>${lettre}. ${esc(nom)}<small id="cpt-${lettre}"></small></h2>
+ ${rs.map(r=>`<article class="ligne" id="l-${r.id}">
+  <div class="tete"><h3>${r.id}</h3><span class="pas vraies">vraies données</span></div>
+  <div class="ga"><div><span>Geste</span>${esc(r.g)}</div><div><span>Attendu</span>${esc(r.a)}</div></div>
+  ${essais(r).map((e,i)=>essaiHTML(r,e,r.id+'-'+i)).join('')}
+ </article>`).join('')}
+</div></section>`).join('');
+
+const etat=k=>S.c[k]||(S.c[k]={s:'',note:''});
+const sauver=()=>{try{localStorage.setItem(CLE,JSON.stringify(S))}catch(e){}};
+
+function peindre(x){
+ const c=etat(x.k),el=$(x.k);
+ el.dataset.s=c.s;
+ el.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===c.s)));
+ const i=$(x.k+'-note');if(i&&document.activeElement!==i)i.value=c.note||'';
+}
+function bilan(){
+ let ok=0,ko=0;
+ TOUS.forEach(x=>{const s=etat(x.k).s;if(s==='ok')ok++;else if(s==='ko')ko++});
+ const n=TOUS.length;
+ $('n-ok').textContent=ok;$('n-ko').textContent=ko;$('n-af').textContent=n-ok-ko;
+ $('b-ok').style.width=(100*ok/n)+'%';$('b-ko').style.width=(100*ko/n)+'%';
+ BLOCS.forEach(([lettre,,rs])=>{const xs=TOUS.filter(x=>rs.includes(x.r));const f=xs.filter(x=>etat(x.k).s).length;$('cpt-'+lettre).textContent=`${f} / ${xs.length} joués`});
+ filtrer();
+}
+let filtre='tout';
+function filtrer(){
+ LIGNES.forEach(r=>{
+  const ks=essais(r).map((e,i)=>r.id+'-'+i);
+  const garde=filtre==='tout'||ks.some(k=>filtre==='ko'?etat(k).s==='ko':!etat(k).s);
+  $('l-'+r.id).hidden=!garde;
+ });
+}
+function tout(){
+ $('f-date').value=S.date||'';$('f-ver').value=S.ver||'v0.10.0';$('f-nav').value=S.nav||'';
+ TOUS.forEach(peindre);bilan();
+}
+const trouver=k=>TOUS.find(x=>x.k===k);
+
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;
+ if(b.dataset.v){const c=etat(b.dataset.k);c.s=c.s===b.dataset.v?'':b.dataset.v;peindre(trouver(b.dataset.k));bilan();sauver();return}
+ if(b.classList.contains('filtre')){filtre=b.dataset.f;document.querySelectorAll('.filtre').forEach(f=>f.setAttribute('aria-pressed',String(f===b)));filtrer();return}
+ if(b.classList.contains('cp')){navigator.clipboard.writeText($(b.dataset.c).textContent).then(()=>{b.textContent='Copié';setTimeout(()=>b.textContent='Copier',2000)},()=>{const r=document.createRange();r.selectNodeContents($(b.dataset.c));getSelection().removeAllRanges();getSelection().addRange(r)});return}
+});
+document.addEventListener('input',ev=>{
+ const el=ev.target,m=/^(.+-\d+)-note$/.exec(el.id);
+ if(m){etat(m[1]).note=el.value;sauver();return}
+ if(el.id==='f-date')S.date=el.value;else if(el.id==='f-ver')S.ver=el.value;else if(el.id==='f-nav')S.nav=el.value;else return;
+ sauver();
+});
+
+const cell=s=>String(s||'').replace(/\|/g,'\\|').replace(/\s+/g,' ').trim();
+function rendu(){
+ let ok=0,ko=0;TOUS.forEach(x=>{const s=etat(x.k).s;if(s==='ok')ok++;else if(s==='ko')ko++});
+ const lignes=TOUS.map(x=>{const c=etat(x.k);
+  return `| ${x.r.id} | ${cell(x.e)} | ${c.s==='ok'?'OK':c.s==='ko'?'KO':'à faire'} | ${cell(c.note)} |`});
+ return `# Recette des stories 10.1 et 10.2 : ${S.date||'date à compléter'}\n\n- Version installée : ${S.ver||'v0.10.0'}\n- Navigateur : ${S.nav||'non noté'}\n- Bilan : ${ok} OK, ${ko} KO, ${TOUS.length-ok-ko} à faire, sur ${TOUS.length} essais\n\n| N° | Essai | Résultat | Constat |\n|---|---|---|---|\n${lignes.join('\n')}\n`;
+}
+$('copier').addEventListener('click',()=>{
+ const md=rendu(),b=$('copier');
+ navigator.clipboard.writeText(md).then(()=>{b.textContent='Copié';$('repli').hidden=true;setTimeout(()=>b.textContent='Copier le compte rendu',2000)},()=>{$('repli').hidden=false;$('repli-txt').value=md;$('repli-txt').select()});
+});
+$('raz').addEventListener('click',()=>{$('confirme').hidden=false;$('raz-non').focus()});
+$('raz-non').addEventListener('click',()=>{$('confirme').hidden=true;$('raz').focus()});
+$('raz-oui').addEventListener('click',()=>{S={c:{},date:S.date};$('confirme').hidden=true;tout();sauver();$('raz').focus()});
+
+addEventListener('claude:export',e=>e.detail.setRows('#blocs',TOUS.map(x=>{const c=etat(x.k);return{'N°':x.r.id,'Essai':x.e,'Geste':x.r.g,'Attendu':x.r.a,'Résultat':c.s==='ok'?'OK':c.s==='ko'?'KO':'à faire','Constat':c.note}})));
+
+function aujourdhui(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function demarrer(data){
+ let lu=null;try{lu=JSON.parse(localStorage.getItem(CLE)||'null')}catch(e){}
+ S=(data&&data.c)?data:(lu&&lu.c?lu:{c:{}});
+ if(!S.date)S.date=aujourdhui();
+ tout();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(demarrer):demarrer(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
