@@ -441,6 +441,8 @@ def test_sauver_avec_git_tolere_l_avertissement_crlf_puis_commit_et_push(poste_g
     resultat = _sauver_avec_git(depot, github, claude)
     assert resultat.returncode == 0, _texte(resultat)
     assert "et pouss" in _texte(resultat)
+    # l'avertissement vient bien du `git add -A` de sauver, et il n'a pas été fatal
+    assert AVERTISSEMENT_CRLF in _texte(resultat), _texte(resultat)
     apres = _git(nu, "rev-parse", "main").stdout.strip()
     assert apres != avant
     assert apres == _git(depot, "rev-parse", "HEAD").stdout.strip()

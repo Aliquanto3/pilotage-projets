@@ -951,9 +951,24 @@ def test_commande_desactive_ecrit_config_apres_succes(tmp_path):
     assert json.loads(config.read_text(encoding="utf-8"))["python"] == PY_REEL
 
 
-def test_commande_sans_desactive_installe_les_hooks(tmp_path, capsys):
+def test_commande_desactive_echec_de_fusion_n_ecrit_pas_config(tmp_path, capsys):
     racine = tmp_path / "rac"
     racine.mkdir()
+    (racine / "desactive").write_bytes(b"")
+    config = tmp_path / "config.json"
+    cible = tmp_path / "s.json"
+    _ecrire(cible, {"model": "opus"})
+    avant = cible.read_bytes()
+    code = cli.main(["--settings", str(cible), "--depuis", str(tmp_path / "absent.json"),
+                     "--racine", str(racine), "--python", PY_REEL,
+                     "--config", str(config), "--racine-github", "C:/GitHub"])
+    assert code == 1
+    assert "réglages source absents" in capsys.readouterr().err
+    assert not config.exists()
+    assert cible.read_bytes() == avant
+
+
+def test_commande_sans_desactive_installe_les_hooks(tmp_path, capsys):
     cible = tmp_path / "s.json"
     assert cli.main(["--settings", str(cible), "--racine", RUNTIME, "--python", PY_REEL]) == 0
     assert "non installés" not in capsys.readouterr().out
