@@ -13,10 +13,12 @@ from pathlib import Path
 
 from pilotage import chemins
 from pilotage.noyau import alertes as catalogue
-from pilotage.noyau import ids, schemas
+from pilotage.noyau import faits, ids, schemas
 
 ALERTE_VERSION = "donnees-version-recente"
 ALERTE_ILLISIBLE = "donnees-illisibles"
+MAX_CLOTURES = 200  # par projet : les plus récentes par nom (les identifiants se trient par date)
+BORNE_CLOTURE = 4 * 1024  # octets : une clôture valide en fait moins de 300
 MESSAGE_ILLISIBLE = "Fichier de donnees/ illisible ignoré"
 
 
@@ -109,3 +111,39 @@ def lire_autres_pcs(pc: str) -> tuple[dict[str, dict], dict[str, dict[str, list]
                     continue
                 etats.setdefault(autre, {}).setdefault(projet, []).append(objet)
     return instantanes, etats, [alertes[k] for k in sorted(alertes)]
+
+
+def lire_clotures() -> tuple[dict[str, set[str]], list[dict]]:
+    """(`{projet: clés d'attentes closes}`, alertes de lecture) de `donnees/attentes-closes/`.
+
+    Story 10.2. Par projet, au plus les `MAX_CLOTURES` fichiers les plus récents par nom ; un
+    fichier invalide (nom, taille, JSON, schéma, projet ou id qui ne concordent pas) est ignoré
+    avec l'alerte `donnees-illisibles`, jamais réécrit. Les clés sont `faits.cle_attente` (instant
+    en UTC) : une clôture vaut pour tous les PC, quel que soit leur décalage horaire.
+    """
+    racine = chemins.attentes_closes()
+    alertes: dict = {}
+    closes: dict[str, set[str]] = {}
+    for dossier in _noms(racine, dirs=True):
+        try:
+            projet = ids.valider_projet(dossier)
+        except ids.ErreurId:
+            _illisible(alertes)
+            continue
+        noms = _noms(racine / dossier, dirs=False)[-MAX_CLOTURES:]
+        for nom in noms:
+            chemin = racine / dossier / nom
+            try:
+                if chemin.is_symlink() or not chemin.is_file():
+                    raise ValueError(nom)
+                if chemin.stat().st_size > BORNE_CLOTURE:
+                    raise ValueError(nom)
+                objet = json.loads(chemin.read_text(encoding="utf-8"))
+                schemas.valider("cloture_attente", objet)
+                if (objet["projet"], f"{objet['id']}.json") != (projet, nom):
+                    raise ValueError(nom)
+            except (OSError, ValueError):
+                _illisible(alertes)
+                continue
+            closes.setdefault(projet, set()).add(faits.cle_attente(objet))
+    return closes, [alertes[k] for k in sorted(alertes)]

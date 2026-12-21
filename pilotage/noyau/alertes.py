@@ -85,6 +85,9 @@ MODELES: dict[str, str] = {
     "operation-deja-appliquee": (
         "Opération {id} rejetée : identifiant déjà appliqué avec un autre contenu"
     ),
+    "operation-cloture-differente": (
+        "Opération {id} rejetée : une autre clôture de {projet} porte déjà cet identifiant"
+    ),
     "operation-resultat-invalide": (
         "Opération {id} rejetée : projets.yaml modifié serait invalide ({projet})"
     ),

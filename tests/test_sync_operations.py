@@ -584,3 +584,82 @@ def test_verifier_racine_tolere_la_forme_etendue(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "resolve", etendu)
     depot.verifier_racine(tmp_path / "d" / "x" / "..")
+
+
+# --- Clôture d'une attente durable (story 10.2) ---------------------------------------------
+
+
+def cloture(id_=ID1, story="4.2", depuis="2026-11-04T05:38+01:00", projet="demo"):
+    return {"schema": 1, "id": id_, "verbe": "clore_attente", "projet": projet, "story": story,
+            "depuis": depuis}
+
+
+def contenu_cloture(id_=ID1, **champs):
+    base = cloture(id_, **champs)
+    del base["verbe"]
+    return base
+
+
+def test_cloture_creee_commitee_puis_operation_supprimee(distant, github, base):
+    deposer(cloture())
+    assert synchro(github) == 0
+    relatif = f"attentes-closes/demo/{ID1}.json"
+    assert json.loads(distant_texte(distant, relatif)) == contenu_cloture()
+    assert en_attente() == [] and rejetees() == []
+    assert nb_commits(distant) == base + 1
+    assert trace(ID1) in arbre(distant)
+    assert alertes_operation() == []
+    deposer(cloture())  # rejouée : rien ne change
+    assert synchro(github) == 0
+    assert nb_commits(distant) == base + 1
+
+
+def test_cloture_d_une_attente_sprint_garde_depuis_null(distant, github, base):
+    deposer(cloture(story="9.12", depuis=None))
+    assert synchro(github) == 0
+    texte = distant_texte(distant, f"attentes-closes/demo/{ID1}.json")
+    assert json.loads(texte)["depuis"] is None
+
+
+def test_cloture_differente_au_meme_id_jamais_ecrasee(distant, github, base, tmp_path):
+    autre_pc(distant, tmp_path, f"attentes-closes/demo/{ID1}.json",
+             json.dumps(contenu_cloture(story="9.9")))
+    present = json.dumps(contenu_cloture(story="9.9"))
+    deposer(cloture())
+    assert synchro(github) == 0
+    local = chemins.donnees() / "attentes-closes" / "demo" / f"{ID1}.json"
+    assert local.read_text("utf-8") == present
+    assert distant_texte(distant, f"attentes-closes/demo/{ID1}.json") == present
+    assert en_attente() == []
+    assert rejetees() == [f"{ID1}.json", f"{ID1}.raison.json"]
+    assert alertes_operation() == [("operation-cloture-differente", {"id": ID1, "projet": "demo"})]
+    assert catalogue.texte({"code": "operation-cloture-differente",
+                            "params": {"id": ID1, "projet": "demo"}}) == (
+        f"Opération {ID1} rejetée : une autre clôture de demo porte déjà cet identifiant")
+
+
+def test_cloture_au_meme_contenu_deja_present_est_acceptee(distant, github, base, tmp_path):
+    autre_pc(distant, tmp_path, f"attentes-closes/demo/{ID1}.json",
+             json.dumps(contenu_cloture(), indent=2) + "\n")
+    deposer(cloture())
+    assert synchro(github) == 0
+    assert rejetees() == [] and en_attente() == []
+
+
+def test_cloture_invalide_rejetee_sans_ecrire(distant, github, base):
+    op = cloture(story="pas-une-story")
+    deposer(op)
+    assert synchro(github) == 0
+    assert rejetees() == [f"{ID1}.json", f"{ID1}.raison.json"]
+    assert f"attentes-closes/demo/{ID1}.json" not in arbre(distant)
+    assert alertes_operation() == [("operation-invalide", {"id": ID1})]
+
+
+def test_cloture_meme_id_autre_contenu_apres_trace_jamais_deux_effets(distant, github, base):
+    deposer(cloture())
+    assert synchro(github) == 0
+    deposer(cloture(story="9.9"))  # même id, autre contenu : rejetée
+    assert synchro(github) == 0
+    assert json.loads(distant_texte(distant, f"attentes-closes/demo/{ID1}.json")) == (
+        contenu_cloture())
+    assert alertes_operation() == [("operation-deja-appliquee", {"id": ID1, "projet": "demo"})]

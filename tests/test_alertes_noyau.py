@@ -75,3 +75,16 @@ def test_schema_accepte_params_texte_et_entier_et_forme_ancienne():
 def test_schema_refuse(alerte):
     with pytest.raises(ErreurValidation):
         schemas.valider("alertes", {"schema": 1, "alertes": [alerte]})
+
+
+def test_texte_du_rejet_cloture_differente():
+    from pilotage.sync import operations
+    assert "cloture-differente" in operations.RAISONS
+    alerte = {"code": "operation-cloture-differente",
+              "params": {"id": "20261106T090000Z-0000000a", "projet": "demo"}}
+    assert alertes.texte(alerte) == (
+        "Opération 20261106T090000Z-0000000a rejetée : une autre clôture de demo porte déjà "
+        "cet identifiant"
+    )
+    schemas.valider("alertes", {"schema": 1, "alertes": [{
+        "source": "operation", "code": alerte["code"], "params": alerte["params"]}]})

@@ -485,7 +485,7 @@ def test_table_fermee_d_ad14():
         ("GET", "/api/etat"), ("GET", "/api/brief/<id>"), ("GET", "/api/sessions/<projet>"),
         ("GET", "/api/operations"), ("POST", "/api/scan"), ("POST", "/api/sync"),
         ("POST", "/api/rapport"), ("POST", "/api/reprise"), ("POST", "/api/message"),
-        ("POST", "/api/projets"),
+        ("POST", "/api/projets"), ("POST", "/api/attentes/clore"),
     }
     assert len(routes.TABLE) == len({(r.methode, r.motif) for r in routes.TABLE})
 

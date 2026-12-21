@@ -1,7 +1,7 @@
 ---
 story: "10.2"
 titre: Clôture manuelle d'une attente durable (« C'est fait »)
-status: ready-for-dev
+status: review
 date: 2026-12-21
 ---
 
@@ -44,3 +44,18 @@ date: 2026-12-21
 ## Décisions produit (validées par l'utilisateur le 2026-12-21)
 1. **Pas d'annulation** dans la 10.2 : une nouvelle ligne de journal rouvre l'attente, et la confirmation en deux clics évite le clic par erreur.
 2. **Attentes closes à la main non affichées** dans la 10.2 : le besoin n'est pas établi.
+
+## Réalisation (dev-story)
+- **Clé comparée par instant, pas par texte.** `faits.instant_canonique(depuis)` ramène le `depuis`
+  en UTC (`AAAA-MM-JJTHH:MM:SSZ`, `sprint` si null) ; `faits.cle_attente` = `<story>@<instant UTC>`
+  sert au retrait des attentes closes (noyau), à la lecture des clôtures et à la vérification
+  serveur « l'attente figure dans l'état ». La clôture vaut donc pour tous les PC, quel que soit
+  leur décalage (fuseau, heure d'été). Le fichier stocké garde le `depuis` tel que reçu (lisible).
+- `attentes_closes` est un `{projet: ensemble de clés}` (déjà ainsi dans `assembler_faits`, 10.1).
+- Lecture : `scan/donnees.lire_clotures()` (200 plus récentes par nom et par projet, alerte
+  `donnees-illisibles` pour un fichier invalide, jamais réécrit) ; appelée par `assembler_tout`.
+- Serveur : l'attente est cherchée dans `details[projet].attentes_durables` de `lire_etat`
+  (qui ne contient déjà plus les attentes closes et synchronisées) ; `GET /api/operations` rend
+  aussi `story` et `depuis` pour afficher « Clôture en attente de synchro ».
+- `appliquer` aiguille sur trois verbes ; un verbe inconnu (impossible après validation) est rejeté
+  `invalide`.

@@ -20,7 +20,7 @@ from pilotage.serveur.routes import Reponse
 EN_ATTENTE, DEPOSE, LU = "en-attente", "depose", "lu"
 LIBELLES = {EN_ATTENTE: "en attente de synchro", DEPOSE: "déposé"}
 TAILLE_MAX = 64 * 1024  # octets : au-delà, un fichier n'est pas lu
-CHAMPS_RENDUS = ("id", "verbe", "projet", "pc", "patch")
+CHAMPS_RENDUS = ("id", "verbe", "projet", "pc", "patch", "story", "depuis")
 
 
 def _fichiers(dossier: Path) -> list[os.DirEntry]:

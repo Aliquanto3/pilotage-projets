@@ -181,8 +181,20 @@ def test_fuseau_absent_donne_un_decalage():
 
 def test_cle_attente():
     assert faits.cle_attente({"story": "4.2", "depuis": "2026-11-04T05:38+01:00"}) == (
-        "4.2@2026-11-04T05:38+01:00")
+        "4.2@2026-11-04T04:38:00Z")
     assert faits.cle_attente({"story": "9.12", "depuis": None}) == "9.12@sprint"
+
+
+def test_cle_attente_est_la_meme_pour_un_instant_ecrit_avec_deux_decalages():
+    paris = {"story": "4.2", "depuis": "2026-11-04T05:38+01:00"}
+    new_york = {"story": "4.2", "depuis": "2026-11-03T23:38:00-05:00"}
+    assert faits.cle_attente(paris) == faits.cle_attente(new_york) == "4.2@2026-11-04T04:38:00Z"
+    assert faits.cle_attente({"story": "4.2", "depuis": "2026-11-04T05:39+01:00"}) != (
+        faits.cle_attente(paris))
+
+
+def test_cle_attente_ne_leve_jamais():
+    assert faits.cle_attente({"story": "4.2", "depuis": "pas une date"}) == "4.2@pas une date"
 
 
 @pytest.mark.parametrize(("story", "depuis"), [
@@ -221,7 +233,7 @@ def test_assemblage_retire_les_attentes_closes_par_projet_sans_toucher_l_origina
     maintenant = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
     rendu = assemblage.assembler_faits(
         {}, instantane, {}, "pc-z", maintenant,
-        attentes_closes={"alpha": {"4.2@2026-11-04T05:38+01:00", "9.12@sprint"}},
+        attentes_closes={"alpha": {"4.2@2026-11-04T04:38:00Z", "9.12@sprint"}},
     )
     assert rendu["alpha"]["depot"]["attentes"] == []
     assert rendu["beta"]["depot"]["attentes"] == [a, b]

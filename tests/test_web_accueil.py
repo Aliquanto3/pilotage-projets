@@ -1339,7 +1339,7 @@ process.stdout.write(JSON.stringify({{ lectures: i, annonces: [...F.annonces],
 
 def test_app_suit_la_synchro_d_un_depot_accepte():
     app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert 'const DEPOTS = ["/api/message", "/api/projets"];' in app
+    assert 'const DEPOTS = ["/api/message", "/api/projets", "/api/attentes/clore"];' in app
     assert 'import "./boite.js";' in app and 'import "./reglages.js";' in app
     assert re.search(r'if \(methode === "POST" && reponse\.status === 202 && '
                      r"DEPOTS\.includes\(chemin\)\) \{\s*syncDemandee\(\);", app)

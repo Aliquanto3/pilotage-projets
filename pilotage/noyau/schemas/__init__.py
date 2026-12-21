@@ -1,9 +1,9 @@
 """Validateurs des schémas JSON : un module par validateur, un registre commun.
 
 Contrat (C2) : chaque story ajoute son module (`etat`, `instantane`, `message`,
-`acquittement`, `operation`, `table_dossiers`, `alertes`, `projets`, `memoire_*`), qui expose
-`valider(objet: object) -> None` et lève `ErreurValidation` sur un objet refusé,
-puis une ligne dans `REGISTRE`, par exemple :
+`acquittement`, `operation`, `cloture_attente`, `table_dossiers`, `alertes`, `projets`,
+`memoire_*`), qui expose `valider(objet: object) -> None` et lève `ErreurValidation` sur un
+objet refusé, puis une ligne dans `REGISTRE`, par exemple :
 
     from pilotage.noyau.schemas import etat
     REGISTRE["etat"] = etat.valider  # ou dans le littéral ci-dessous
@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pilotage.noyau.schemas import (
     acquittement,
     alertes,
+    cloture_attente,
     instantane,
     memoire_flag,
     memoire_history,
@@ -36,6 +37,7 @@ REGISTRE: dict[str, Validateur] = {
     "session": session.valider,
     "alertes": alertes.valider,
     "operation": operation.valider,
+    "cloture_attente": cloture_attente.valider,
     "message": message.valider,
     "acquittement": acquittement.valider,
     "memoire_state": memoire_state.valider,
