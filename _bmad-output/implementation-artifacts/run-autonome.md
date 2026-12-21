@@ -108,6 +108,24 @@ Stories :
 - En parallèle, sans code : relecture de `specs/p2-migration-curation-pr.md` contre le code (sous-agent Opus, lecture seule), rendue dans `reprise/relecture-spec-p2.md` ; questions dans `decisions-a-confirmer.md`.
 - Hors run, à l'utilisateur : 2.1 (gestes à confirmer), 3.5 (tâche planifiée sur chaque PC), 6.1 (300 cas à étiqueter, jeu déjà extrait), 6.2 (banc sur le portable cible), 6.3, 6.4 B, 6.5, P1.9.
 
+## Sprint 12 — attentes durables (`v0.10.0`)
+
+| Périmètre | Epics | Note |
+|---|---|---|
+| Dans le run | Epics 10 à 10 | 10.1 attentes durables lues dans le journal et le sprint status ; 10.2 clôture manuelle « C'est fait » |
+| Hors run | Epics 6 à 6 | stories humaines ; à l'utilisateur aussi : recette du bouton « C'est fait » et accord de release |
+
+Au plus 1 story en développement à la fois.
+
+| Vague | Stories en parallèle | Après | Fichiers ou écrans touchés |
+|---|---|---|---|
+| V0 | 10.1 | — | `noyau/faits.py`, `noyau/etat.py`, `noyau/schemas/instantane.py`, `scan/faits_gh.py`, `web/accueil.js`, tiroir, tests associés |
+| V1 | 10.2 | 10.2 ← 10.1 | `noyau/schemas/operation.py`, `noyau/schemas/cloture_attente.py`, `serveur/mutations.py`, `serveur/routes.py`, `sync/operations.py`, `scan/donnees.py`, `noyau/alertes.py`, tiroir, `operations.js`, docs |
+
+- Fiches : `specs/10-1-attentes-durables.md`, `specs/10-2-cloture-manuelle.md` (décisions produit validées le 2026-12-21).
+- Worktree unique réutilisé : `pilotage-projets-10-1` ; branche `story/10-1-attentes-durables`, puis `story/10-2-cloture-manuelle` depuis `origin/main` après la fusion de la 10.1.
+- `v0.10.0` : PR de version à part après la 10.2 ; tag et release après accord de l'utilisateur.
+
 ## Journal
 
 Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · commit`. Étapes : `dev` (« lancé », puis « fini »), `second-avis`, `review`, `PR`, `fusion` (MERGED vérifié), `CI` (« rouge » si échec), `blocked`, `attente humaine`, `décision`, `report`, `clôture`, `ménage`.
@@ -253,3 +271,4 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-20 11:41 · run · fusion · #42 MERGED (VERSION 0.9.0) ; CI verte · 61f024a
 - 2026-12-20 11:41 · run · release · tag v0.9.0 et release GitHub publiés · 61f024a
 - 2026-12-20 11:41 · run · publication · runtime v0.9.0 publié dans le dépôt de configuration (PR #12 MERGED) · 61f024a
+- 2026-12-21 09:56 · run · décision · sprint 12 ouvert : 10.1 puis 10.2 (attentes durables), v0.10.0 · 76c5d03
