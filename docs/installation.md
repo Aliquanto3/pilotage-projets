@@ -30,6 +30,8 @@ Copie de `CLAUDE.md`, de `github/CLAUDE.md` et des mémoires (inchangé), puis, 
    `port` à 47615 si absent), fusionne les hooks du pilotage dans `settings.json`, puis
    écrit `config.json` (seulement si la fusion a réussi).
 
+Pilotage désactivé : si `<racine>/desactive` existe (`~/.claude/pilotage/desactive`), `installer-reglages` n'ajoute aucun hook du pilotage et retire ceux déjà présents ; les réglages de base (`--depuis`) sont écrits, `config.json` aussi, et une ligne le dit. `restaurer` ne remet donc pas les hooks tant que `desactive` est là.
+
 Sans runtime publié mais avec un runtime déjà installé (`~/.claude/pilotage/lancer.py` et son
 `.venv`), `restaurer` refait seulement l'étape 3 et 4 avec ce runtime : les hooks du pilotage
 locaux restent en place. Sans runtime du tout, `settings.json` est celui du dépôt (sans hooks du

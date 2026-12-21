@@ -897,3 +897,64 @@ def test_script_absent_refuse_sans_ecrire(tmp_path, capsys):
     assert cible.read_bytes() == avant
     _runtime(runtime)  # runtime complété : les réglages s'écrivent
     assert fusion.installer(cible, PY_REEL, runtime.as_posix())[0]
+
+
+# --- Pilotage désactivé (`<racine>/desactive`) : aucun hook du pilotage installé ----------------
+
+
+def test_commande_desactive_ecrit_les_reglages_sans_hook_du_pilotage(tmp_path, capsys):
+    racine = tmp_path / "rac"
+    racine.mkdir()
+    (racine / "desactive").write_bytes(b"")
+    base = _settings_realiste()
+    base["hooks"]["Stop"][1]["hooks"] = [
+        _entree(racine.as_posix() + "/pilotage/hooks/stop.py")]
+    source = tmp_path / "depot.json"
+    _ecrire(source, base)
+    cible = tmp_path / "s.json"
+    code = cli.main(["--settings", str(cible), "--depuis", str(source),
+                     "--racine", str(racine), "--python", PY_REEL])
+    assert code == 0
+    sortie = capsys.readouterr().out
+    assert "non installés" in sortie and "désactivé" in sortie
+    ecrit = json.loads(cible.read_text(encoding="utf-8"))
+    assert ecrit == fusion.sans_pilotage(base, str(racine))
+    assert ecrit["model"] == "opus" and ecrit["théme"] == "sombre é"
+    assert ecrit["hooks"]["Stop"][0] == {"hooks": [_tiers("notifier.exe")]}
+    assert ecrit["hooks"]["PreToolUse"] == base["hooks"]["PreToolUse"]
+    assert "pilotage" not in json.dumps(ecrit["hooks"])
+
+
+def test_commande_desactive_retire_les_entrees_deja_presentes(tmp_path):
+    racine = tmp_path / "rac"
+    racine.mkdir()
+    (racine / "desactive").write_bytes(b"")
+    cible = tmp_path / "s.json"
+    _ecrire(cible, _settings_realiste() | {"hooks": {"Stop": [{"hooks": [
+        _tiers("notifier.exe"), _entree(racine.as_posix() + "/pilotage/hooks/stop.py")]}]}})
+    assert cli.main(["--settings", str(cible), "--racine", str(racine)]) == 0
+    ecrit = json.loads(cible.read_text(encoding="utf-8"))
+    assert ecrit["hooks"] == {"Stop": [{"hooks": [_tiers("notifier.exe")]}]}
+
+
+def test_commande_desactive_ecrit_config_apres_succes(tmp_path):
+    racine = tmp_path / "rac"
+    racine.mkdir()
+    (racine / "desactive").write_bytes(b"")
+    config = tmp_path / "config.json"
+    cible = tmp_path / "s.json"
+    _ecrire(cible, {"model": "opus"})
+    code = cli.main(["--settings", str(cible), "--racine", str(racine), "--python", PY_REEL,
+                     "--config", str(config), "--racine-github", "C:/GitHub"])
+    assert code == 0
+    assert json.loads(cible.read_text(encoding="utf-8")) == {"model": "opus"}
+    assert json.loads(config.read_text(encoding="utf-8"))["python"] == PY_REEL
+
+
+def test_commande_sans_desactive_installe_les_hooks(tmp_path, capsys):
+    racine = tmp_path / "rac"
+    racine.mkdir()
+    cible = tmp_path / "s.json"
+    assert cli.main(["--settings", str(cible), "--racine", RUNTIME, "--python", PY_REEL]) == 0
+    assert "non installés" not in capsys.readouterr().out
+    assert set(json.loads(cible.read_text(encoding="utf-8"))["hooks"]) == set(fusion.EVENEMENTS)
