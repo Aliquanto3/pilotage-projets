@@ -116,7 +116,7 @@ development_status:
   epic-9-retrospective: optional
 
   epic-10: in-progress  # attentes durables, v0.10.0
-  10-1-attentes-durables-lues-dans-les-fichiers-de-suivi: ready-for-dev  # specs/10-1-attentes-durables.md
+  10-1-attentes-durables-lues-dans-les-fichiers-de-suivi: in-progress  # specs/10-1-attentes-durables.md
   10-2-clôture-manuelle-d-une-attente-durable: ready-for-dev  # specs/10-2-cloture-manuelle.md ; après 10.1
   epic-10-retrospective: optional
 

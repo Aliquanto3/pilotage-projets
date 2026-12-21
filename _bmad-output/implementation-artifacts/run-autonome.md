@@ -272,3 +272,4 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-20 11:41 · run · release · tag v0.9.0 et release GitHub publiés · 61f024a
 - 2026-12-20 11:41 · run · publication · runtime v0.9.0 publié dans le dépôt de configuration (PR #12 MERGED) · 61f024a
 - 2026-12-21 09:56 · run · décision · sprint 12 ouvert : 10.1 puis 10.2 (attentes durables), v0.10.0 · 76c5d03
+- 2026-12-21 09:56 · 10.1 · dev · lancé (Sonnet, worktree pilotage-projets-10-1) · 76c5d03
