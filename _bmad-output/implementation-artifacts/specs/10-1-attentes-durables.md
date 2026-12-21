@@ -18,7 +18,7 @@ date: 2026-12-21
 - Une ligne **plus récente de la même story** clôt l'attente, quelle que soit son étape (`recette`, `décision`, `fusion`, `fin`, `clôture`…). Pour une attente de niveau run, c'est une ligne de run plus récente.
 - Le statut `done` **ne clôt pas** : une story fusionnée peut encore attendre une recette réelle (cas de librarian-bench 10.6).
 - Le statut `optional` ou `reoriented` clôt l'attente. Une ligne `ménage` clôt toutes les attentes du run.
-- La clôture manuelle depuis l'appli (décision 4) relève de la story 10.2 : voir à la fin. La 10.1 reçoit seulement une liste `attentes_closes` (vide tant que la 10.2 n'est pas livrée) et retire les attentes qui y figurent.
+- La clôture manuelle depuis l'appli (décision 4) relève de la story 10.2 (`specs/10-2-cloture-manuelle.md`). La 10.1 reçoit seulement une liste `attentes_closes` (vide tant que la 10.2 n'est pas livrée) et retire les attentes qui y figurent.
 
 ## Classement vers `TYPES_ATTENTE` (mots-clés lus dans le scan, jamais recopiés)
 On applique la première règle qui correspond, dans cet ordre :
@@ -69,13 +69,9 @@ Fichiers touchés : `noyau/faits.py`, `noyau/etat.py`, `noyau/schemas/instantane
 1. **Source** : `main` distant seulement, sans lecture des copies locales.
 2. **Texte** : libellé fabriqué par l'appli seulement ; aucune ligne du journal n'est citée.
 3. **Face à « Tourne »** : la carte reste dans « Tourne », avec la mention du nombre d'attentes durables.
-4. **Clôture manuelle** : bouton « C'est fait », livré par la story 10.2 ci-dessous.
+4. **Clôture manuelle** : bouton « C'est fait », livré par la story 10.2 (`specs/10-2-cloture-manuelle.md`).
 5. **Stories `(humaine)`** : attente dès `ready-for-dev`, même sans ligne de journal.
 6. **Version** : `v0.10.0` après les stories 10.1 et 10.2. Ensuite, le skill `suivi-depots` ne calcule plus les attentes et renvoie à l'appli.
 
-## Story 10.2 : clôture manuelle (après la 10.1, fiche courte à écrire)
-Découpage décidé au cadrage : le bouton passe par le circuit de la pause, qui touche quatre couches de plus.
-- Nouveau verbe `clore_attente` du schéma `operation`, avec les champs `story` et `depuis` (mêmes formes que dans `attentes`). Il est déposé par `serveur/mutations.py` (`POST /api/projets` ou une route sœur) et appliqué par `sync/operations.py`.
-- Stockage : `projets.yaml`, nouvelle clé `attentes_closes: {projet: ["<story>@<depuis>", …]}`, à ajouter à `schemas/projets.CHAMPS`. Une clôture vaut pour **tous les PC** (une recette faite l'est partout), au lieu de « par PC » comme proposé d'abord.
-- Une attente dont le couple (`story`, `depuis`) est clos disparaît. Une nouvelle ligne d'attente pour la même story a un autre `depuis` et revient donc.
-- Le bouton est dans le tiroir ; la file d'attente du bouton s'affiche comme celle des réglages (`reglages.js`). On garde les 50 dernières clôtures par projet.
+## Story 10.2 : clôture manuelle
+Voir `specs/10-2-cloture-manuelle.md`, qui fait foi. Le stockage n'y est plus une clé de `projets.yaml`, mais un fichier par clôture dans `donnees/attentes-closes/<projet>/`. Une attente d'origine `sprint` a `depuis: null` et la clé `<story>@sprint`.
