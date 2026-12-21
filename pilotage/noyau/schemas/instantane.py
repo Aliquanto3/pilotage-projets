@@ -12,6 +12,9 @@ CHAMPS_PROJET = frozenset({"faits_depot", "sessions_vivantes"})
 CHAMPS_FAITS = frozenset(
     {"tag", "commits", "prs_ouvertes", "ci", "topics", "stories_ouvertes", "sprint_status", "run"}
 )
+CHAMP_ATTENTES = "attentes"  # facultatif : instantané d'un PC pas à jour
+CHAMPS_ATTENTE = frozenset({"story", "type", "depuis", "origine"})
+TYPES_ATTENTE = ("choix", "test", "donnees", "acces", "a-qualifier")
 _GENERE_A = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 
@@ -37,7 +40,7 @@ def _champs(objet: dict, permis: frozenset[str], nom: str) -> None:
 def _faits(objet: object) -> None:
     if not isinstance(objet, dict):
         raise ErreurValidation("instantane : faits_depot : un objet ou null est attendu")
-    _champs(objet, CHAMPS_FAITS, "faits_depot")
+    _champs({c: v for c, v in objet.items() if c != CHAMP_ATTENTES}, CHAMPS_FAITS, "faits_depot")
     if objet["tag"] is not None and faits.tag_ou_none(objet["tag"]) is None:
         raise ErreurValidation("instantane : tag ni vX.Y.Z ni null")
     commits = objet["commits"]
@@ -58,6 +61,27 @@ def _faits(objet: object) -> None:
         _enum(topic, "topic", faits.TOPICS)
     if topics != sorted(set(topics)):
         raise ErreurValidation("instantane : topics triés et sans doublon attendus")
+    if CHAMP_ATTENTES in objet:
+        _attentes(objet[CHAMP_ATTENTES])
+
+
+def _attentes(liste: object) -> None:
+    if not isinstance(liste, list):
+        raise ErreurValidation("instantane : attentes doit être une liste")
+    if len(liste) > faits.MAX_ATTENTES:
+        raise ErreurValidation(f"instantane : attentes : {faits.MAX_ATTENTES} au plus")
+    for attente in liste:
+        if not isinstance(attente, dict):
+            raise ErreurValidation("instantane : attente : un objet est attendu")
+        _champs(attente, CHAMPS_ATTENTE, "attente")
+        try:
+            faits.valider_cle_attente(attente["story"], attente["depuis"])
+        except ValueError as exc:
+            raise ErreurValidation(f"instantane : attente : {exc}") from None
+        _enum(attente["type"], "type d'attente", TYPES_ATTENTE)
+        _enum(attente["origine"], "origine d'attente", faits.ORIGINES_ATTENTE)
+        if (attente["origine"] == "sprint") != (attente["depuis"] is None):
+            raise ErreurValidation("instantane : attente : depuis null si et seulement si sprint")
 
 
 def _projet(objet: object) -> None:

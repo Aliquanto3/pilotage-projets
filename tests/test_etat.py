@@ -309,3 +309,110 @@ def test_chantiers_tries_par_action_puis_par_nom():
         ("charlie", "attend-utilisateur"), ("Echo", "attend-utilisateur"),
         ("Beta", "a-relancer"), ("alpha", "rien-a-faire"), ("delta", "rien-a-faire"),
     ]
+
+
+# --- Attentes durables (story 10.1) ------------------------------------------------------------
+
+ATT_42 = {"story": "4.2", "type": "test", "depuis": "2026-11-04T05:38+01:00",
+          "origine": "journal"}
+ATT_RUN = {"story": "run", "type": "choix", "depuis": "2026-11-15T08:00+01:00",
+           "origine": "journal"}
+ATT_SPRINT = {"story": "9.12", "type": "a-qualifier", "depuis": None, "origine": "sprint"}
+
+
+def avec_attentes(*attentes):
+    return faits(depot=depot(attentes=list(attentes)))
+
+
+def test_attente_durable_sans_session_vous_attend():
+    a = calcul(avec_attentes(ATT_42))
+    assert (a.action, a.type, a.quoi) == (
+        "attend-utilisateur", "test", "recette de la story 4.2 (journal du 04/11)")
+    assert a.raison == {"code": "attend-utilisateur", "params": {"type": "test"},
+                        "texte": "vous attend : recette de la story 4.2 (journal du 04/11)"}
+    assert a.vieillissante is True and a.attentes_durables == 0
+
+
+def test_plus_ancienne_d_abord_sprint_sans_date_en_dernier():
+    assert calcul(avec_attentes(ATT_SPRINT, ATT_RUN, ATT_42)).quoi.startswith("recette de la story")
+    assert calcul(avec_attentes(ATT_SPRINT, ATT_RUN)).quoi == "décision du run (journal du 15/11)"
+    a = calcul(avec_attentes(ATT_SPRINT))
+    assert (a.quoi, a.type, a.vieillissante) == (
+        "attente de la story 9.12 (sprint-status)", "a-qualifier", False)
+
+
+def test_libelles_c1_et_autre():
+    assert etat.libelle_attente({**ATT_42, "story": "C1", "type": "acces"}) == (
+        "accès de C1 (journal du 04/11)")
+    assert etat.libelle_attente({**ATT_42, "story": "autre", "type": "donnees"}) == (
+        "annotation d'une story (journal du 04/11)")
+
+
+def test_attente_de_session_vivante_passe_avant_la_durable():
+    f = {**avec_attentes(ATT_42), "attente": {"origine": "marqueur", "type": "choix", "quoi": "q"}}
+    assert calcul(f).quoi == "q"
+
+
+def test_session_vivante_garde_tourne_avec_le_compte_des_attentes():
+    f = {**avec_attentes(ATT_42, ATT_RUN), "sessions": [
+        {"session": "s1", "pc": "pc-a", "debut": "2026-11-06T08:00:00Z", "vivante": True}]}
+    a = calcul(f)
+    assert (a.action, a.attentes_durables) == ("tourne", 2)
+    assert calcul({**f, "depot": depot()}).attentes_durables == 0
+
+
+def test_attente_durable_avant_a_relancer_et_rien_a_faire():
+    bloque = faits(depot=depot(run="bloque", attentes=[ATT_42]))
+    assert calcul(bloque).action == "attend-utilisateur"
+    assert calcul(faits(pause={"revue": "2027-01-01"},
+                        depot=depot(attentes=[ATT_42]))).action == "attend-utilisateur"
+    arretee = {**avec_attentes(ATT_42), "sessions": [
+        {"session": "s1", "pc": "pc-a", "debut": "2026-11-06T08:00:00Z", "vivante": False}]}
+    assert calcul(arretee).action == "attend-utilisateur"
+
+
+def test_run_bloque_avec_session_vivante_l_attente_durable_passe_avant():
+    vivante = [{"session": "s1", "pc": "pc-a", "debut": "2026-11-06T08:00:00Z", "vivante": True}]
+    f = {**faits(depot=depot(run="bloque", attentes=[ATT_42])), "sessions": vivante}
+    assert calcul(f).action == "attend-utilisateur"
+    sans = {**faits(depot=depot(run="bloque")), "sessions": vivante}
+    assert calcul(sans).raison["code"] == "run-bloque"
+
+
+@pytest.mark.parametrize("depuis", ["0001-01-01T00:00+05:00", "9999-12-31T23:59-05:00"])
+def test_depuis_hors_bornes_ignore_sans_erreur(depuis):
+    a = calcul(avec_attentes({**ATT_42, "depuis": depuis}, ATT_RUN))
+    assert a.quoi == "décision du run (journal du 15/11)"
+
+
+@pytest.mark.parametrize("mauvaise", [
+    "texte", None, {"story": "x y", "type": "test", "depuis": None, "origine": "sprint"},
+    {**ATT_42, "origine": "marqueur"}, {**ATT_42, "depuis": "hier"},
+])
+def test_attente_durable_mal_formee_ignoree_comme_avant_la_story(mauvaise):
+    assert calcul(faits(depot=depot(attentes=[mauvaise]))).action == "rien-a-faire"
+    assert calcul(faits(depot=depot(attentes="x"))).action == "rien-a-faire"
+
+
+def test_type_inconnu_d_une_attente_durable_devient_a_qualifier():
+    assert calcul(avec_attentes({**ATT_42, "type": "libre"})).type == "a-qualifier"
+
+
+def test_assembler_carte_cle_de_tri_detail_et_mention():
+    tourne = {**avec_attentes(ATT_42, ATT_RUN), "sessions": [
+        {"session": "s1", "pc": "pc-a", "debut": "2026-11-06T08:00:00Z", "vivante": True}]}
+    rendu = etat.assembler(
+        {"a": avec_attentes(ATT_RUN), "b": avec_attentes(ATT_42), "c": avec_attentes(ATT_SPRINT),
+         "t": tourne}, MAINTENANT, PARIS)
+    assert [c["nom"] for c in rendu["colonnes"]["attend-utilisateur"]] == ["b", "a", "c"]
+    b = rendu["colonnes"]["attend-utilisateur"][0]
+    assert (b["pc"], b["depuis"]) == (None, "2026-11-04T04:38:00Z")  # en UTC, comme un marqueur
+    assert rendu["colonnes"]["attend-utilisateur"][2]["depuis"] is None
+    (t,) = rendu["colonnes"]["tourne"]
+    assert (t["nom"], t["attentes_durables"]) == ("t", 2)
+    assert rendu["details"]["t"]["attentes_durables"] == [
+        {**ATT_42, "quoi": "recette de la story 4.2 (journal du 04/11)"},
+        {**ATT_RUN, "quoi": "décision du run (journal du 15/11)"},
+    ]
+    assert rendu["details"]["c"]["attentes_durables"][0]["quoi"] == (
+        "attente de la story 9.12 (sprint-status)")

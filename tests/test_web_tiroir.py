@@ -130,8 +130,8 @@ sortir({ erreurs, ordre: T.ORDRE_SECTIONS, titres, liees });
     assert sortie["erreurs"] == [
         "Section de tiroir inconnue : inconnue", "Section de tiroir inconnue : ",
         "Section de tiroir inconnue : ", "Section de tiroir déjà enregistrée : etat"]
-    assert sortie["ordre"] == ["etat", "reprise", "messages", "sessions", "faits", "criteres",
-                               "chantier", "reglages"]
+    assert sortie["ordre"] == ["etat", "attentes", "reprise", "messages", "sessions", "faits",
+                               "criteres", "chantier", "reglages"]
     # « messages » rend null : section absente ; « reprise » factice à sa place
     assert sortie["titres"] == [["État", "tiroir-section-etat"],
                                 ["Reprise", "tiroir-section-reprise"],
@@ -537,3 +537,22 @@ def test_css_du_tiroir():
     assert "font-size: var(--taille-titre-4)" in titre
     cibles = css.split(".tiroir-fermer,\n.nom-projet {", 1)[1].split("}", 1)[0]
     assert "min-height: 24px" in cibles and "min-width: 24px" in cibles
+
+
+@sans_node
+def test_section_attentes_durables_libelles_fabriques_texte_seulement():
+    hostile = HOSTILES[0]
+    detail = {"sessions": [], "depot": None, "depot_de": None, "criteres": None,
+              "attentes_durables": [
+                  {"story": "4.2", "type": "test", "depuis": "2026-11-04T05:38+01:00",
+                   "origine": "journal", "quoi": "recette de la story 4.2 (journal du 04/11)"},
+                  {"story": "run", "type": "choix", "depuis": None, "origine": "sprint",
+                   "quoi": hostile},
+                  "pas un objet", {"quoi": 5}]}
+    sortie = _ouvrir(etat([carte("alpha")], {"alpha": detail}))
+    assert sortie["sections"][:2] == ["État", "Attentes durables"]
+    attentes = sortie["contenu"][1]
+    assert _textes(attentes) == ["recette de la story 4.2 (journal du 04/11)", hostile]
+    assert [m["t"] for m in _classe(attentes, "attente-durable")] == ["li", "li"]
+    sans = _ouvrir(etat([carte("alpha")], {"alpha": {**detail, "attentes_durables": []}}))
+    assert "Attentes durables" not in sans["sections"]

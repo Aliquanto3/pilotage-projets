@@ -9,7 +9,8 @@ les PC) :
     categorie : "classé" | "découvert, à classer" (défaut "classé")
     chantier  : nom du chantier ou None (utilisé par `assembler`)
     pause     : {"revue": "AAAA-MM-JJ"} ou None
-    depot     : `faits_depot` de l'instantané (None : faits non relus)
+    depot     : `faits_depot` de l'instantané (None : faits non relus) ; son champ facultatif
+                `attentes` (10.1) porte les attentes durables `{story, type, depuis, origine}`
     attente   : {"origine": "marqueur"|"heuristique", "type": str|None, "quoi": str} ou None
     clone_ici : projet cloné sur ce PC (défaut True) ; pcs : PC dont l'instantané le cite
     depot_de  : {"pc", "genere_a"} si `depot` vient de l'instantané d'un autre PC, sinon None
@@ -56,6 +57,11 @@ def libelle_action(action: str, utilisateur: str = "") -> str:
 
 TYPES_ATTENTE = ("choix", "test", "donnees", "acces")
 A_QUALIFIER = "a-qualifier"
+ORIGINES_TYPEES = ("marqueur", "journal", "sprint")  # origines dont le type est gardé
+_NOMS_ATTENTE = {
+    "test": "recette", "choix": "décision", "donnees": "annotation", "acces": "accès",
+    A_QUALIFIER: "attente",
+}
 
 # Raisons : liste fermée des codes.
 CODES = (
@@ -103,6 +109,7 @@ class Action(NamedTuple):
     type: str | None
     famille: str | None = None  # 🟠 et ⚪ seulement (`FAMILLES`)
     vieillissante: bool = False  # 🔴 commencée depuis plus de `SEUIL_VIEILLISSANTE`
+    attentes_durables: int = 0  # 🟢 « Tourne » seulement : attentes durables du dépôt (10.1)
 
 
 def _jj_mm(jour: date) -> str:
@@ -182,12 +189,66 @@ def _vieillissante(attente: Mapping, maintenant: datetime) -> bool:
 
 def _attente(attente: Mapping, maintenant: datetime) -> Action:
     type_ = attente.get("type")
-    if _origine(attente) != "marqueur" or type_ not in TYPES_ATTENTE:
+    if _origine(attente) not in ORIGINES_TYPEES or type_ not in TYPES_ATTENTE:
         type_ = A_QUALIFIER
     quoi = attente.get("quoi") or ""
     texte = f"vous attend : {quoi}" if quoi else "vous attend"
     return Action(
         ATTEND, _raison(ATTEND, texte, type=type_), quoi, type_,
+        vieillissante=_vieillissante(attente, maintenant),
+    )
+
+
+def _attentes_durables(depot: object) -> list[dict]:
+    """Attentes durables lisibles du dépôt, la plus ancienne d'abord (sprint, sans date, après).
+
+    Une entrée mal formée est ignorée : un instantané d'un PC pas à jour n'en a pas.
+    """
+    brutes = depot.get("attentes") if isinstance(depot, Mapping) else None
+    valides = []
+    for a in brutes if isinstance(brutes, list) else []:
+        if not isinstance(a, Mapping) or a.get("origine") not in ("journal", "sprint"):
+            continue
+        try:
+            noyau_faits.valider_cle_attente(a.get("story"), a.get("depuis"))
+        except ValueError:
+            continue
+        type_ = a.get("type")
+        valides.append({
+            "story": a["story"], "depuis": a["depuis"], "origine": a["origine"],
+            "type": type_ if type_ in TYPES_ATTENTE else A_QUALIFIER,
+        })
+    valides.sort(key=lambda a: (a["depuis"] is None, _instant_attente(a["depuis"])))
+    return valides
+
+
+def _instant_attente(depuis: str | None) -> datetime:
+    if depuis is None:
+        return datetime.min.replace(tzinfo=UTC)
+    return datetime.fromisoformat(depuis).astimezone(UTC)
+
+
+def libelle_attente(attente: Mapping) -> str:
+    """« recette de la story 4.2 (journal du 04/11) » : fabriqué ici, jamais tiré du journal."""
+    story = attente["story"]
+    objet = {"run": "du run", "autre": "d'une story"}.get(story) or (
+        f"de {story}" if story.startswith("C") else f"de la story {story}"
+    )
+    depuis = attente["depuis"]
+    if depuis is None:
+        source = "sprint-status"
+    else:
+        jour = datetime.fromisoformat(depuis)
+        source = f"journal du {_jj_mm(jour)}"
+    return f"{_NOMS_ATTENTE[attente['type']]} {objet} ({source})"
+
+
+def _attente_durable(durables: list[dict], maintenant: datetime) -> Action:
+    attente = durables[0]
+    quoi = libelle_attente(attente)
+    type_ = attente["type"]
+    return Action(
+        ATTEND, _raison(ATTEND, f"vous attend : {quoi}", type=type_), quoi, type_,
         vieillissante=_vieillissante(attente, maintenant),
     )
 
@@ -336,6 +397,9 @@ def _verdict(faits: Mapping, maintenant: datetime, fuseau: tzinfo) -> Action:
     attente = faits.get("attente") or _attente_des_sessions(sessions)
     if attente:
         return _attente(attente, maintenant)
+    durables = _attentes_durables(faits.get("depot"))
+    if durables and not vivantes:  # session vivante : « Tourne », avec la mention (plus bas)
+        return _attente_durable(durables, maintenant)
     if ouvertes and not vivantes:  # M16 : pid mort ou heure de création différente
         # session de ce PC d'abord, la plus récente ; puis celles des autres PC (3.4)
         recentes = sorted(ouvertes, key=_plus_recent, reverse=True)
@@ -344,10 +408,10 @@ def _verdict(faits: Mapping, maintenant: datetime, fuseau: tzinfo) -> Action:
     if not _depot_lisible(depot):
         depot = None  # faits incomplets ou mal typés : jamais « stable » (🟠 faits-absents)
     travail = _travail_en_cours(depot) if depot is not None else None
-    if travail and travail.raison["code"] == "run-bloque":
-        return travail
+    if travail and travail.raison["code"] == "run-bloque":  # À relancer : l'attente d'abord
+        return _attente_durable(durables, maintenant) if durables else travail
     if vivantes:
-        return _tourne(vivantes[0], fuseau)
+        return _tourne(vivantes[0], fuseau)._replace(attentes_durables=len(durables))
     if travail:
         return travail
     if faits.get("pause"):
@@ -385,8 +449,13 @@ def _attente_retenue(faits: Mapping) -> tuple[str | None, str | None]:
             return None, None
         return _texte_ou_none(attente.get("pc")), _texte_ou_none(attente.get("depuis"))
     retenue = _session_en_attente(_sessions(faits))
-    if retenue is None:
-        return None, None
+    if retenue is None:  # attente durable : pas de PC, la plus ancienne donne la date
+        durables = _attentes_durables(faits.get("depot"))
+        depuis = durables[0]["depuis"] if durables else None
+        if depuis is None:
+            return None, None
+        # en UTC (`Z`) comme les marqueurs : la colonne trie ces textes entre projets
+        return None, _instant_attente(depuis).strftime("%Y-%m-%dT%H:%M:%SZ")
     session, attente = retenue
     return _texte_ou_none(session.get("pc")), _texte_ou_none(attente.get("depuis"))
 
@@ -548,6 +617,9 @@ def detail(faits: Mapping, fuseau: tzinfo) -> dict:
         "depot_de": faits.get("depot_de"),
         "criteres": criteres(depot) if lisible else None,
         "pause": {"revue": pause.get("revue")} if isinstance(pause, Mapping) else None,
+        "attentes_durables": [
+            {**a, "quoi": libelle_attente(a)} for a in _attentes_durables(depot)
+        ],
     }
 
 
@@ -555,7 +627,8 @@ def _carte(nom: str, genre: str, verdict: Action, **en_plus: object) -> dict:
     return {
         "nom": nom, "genre": genre, "action": verdict.action, "raison": verdict.raison,
         "quoi": verdict.quoi, "type": verdict.type, "famille": verdict.famille,
-        "vieillissante": verdict.vieillissante, **en_plus,
+        "vieillissante": verdict.vieillissante,
+        "attentes_durables": verdict.attentes_durables, **en_plus,
     }
 
 

@@ -1,7 +1,7 @@
 ---
 story: "10.1"
 titre: Attentes durables lues dans les fichiers de suivi des dépôts
-status: ready-for-dev
+status: review
 date: 2026-12-21
 ---
 
@@ -75,3 +75,22 @@ Fichiers touchés : `noyau/faits.py`, `noyau/etat.py`, `noyau/schemas/instantane
 
 ## Story 10.2 : clôture manuelle
 Voir `specs/10-2-cloture-manuelle.md`, qui fait foi. Le stockage n'y est plus une clé de `projets.yaml`, mais un fichier par clôture dans `donnees/attentes-closes/<projet>/`. Une attente d'origine `sprint` a `depuis: null` et la clé `<story>@sprint`.
+
+## Revue
+
+### Passe 1 (2026-12-21, SHA revu fcdd46a, CI absente)
+CI de branche pas encore jouée sur ce SHA (consigne de l'orchestrateur : pas de push par le relecteur) ; tests ciblés locaux à la place.
+- Important · medium · second avis 1 · corrigé : `tests/test_serveur_etat.py` figeait les clés de `detail` sans `attentes_durables` (test rouge) ; réaligné, et `[]` vérifié pour un instantané sans `attentes`.
+- Important · medium · second avis 2 · corrigé : `faits._instant_local` appelait `astimezone()` hors du `try` ; une ligne `0001-01-01` ou `9999-12-31` levait `OSError`/`OverflowError`, et le projet perdait tous ses faits de dépôt (reproduit). Date hors bornes ignorée ; chaque attente produite passe par `valider_cle_attente` avant d'entrer dans l'instantané.
+- Important · low · second avis 5 · corrigé : `valider_cle_attente` acceptait un `depuis` à l'an 1 ou 9999 qui débordait une fois ramené en UTC (`OverflowError` au tri de `etat._attentes_durables`, reproduit). Refusé désormais (schéma et noyau).
+- Nit · low · second avis 3 · rejeté : une story `(humaine)` citée par le journal suit le journal. Sa dernière ligne décide : attente datée si elle dit « attente humaine », close sinon. L'attente `sprint` n'a pas de date, donc toute ligne de la story est « plus récente » au sens de la règle de clôture. La décision 5 ne vaut que « même sans ligne de journal ». Test ajouté pour le cas « dernière ligne = attente ».
+- Nit · low · second avis 4 · corrigé : l'attente durable passait déjà avant `run-bloque` sans session vivante, comme le veut la fiche (« avant À relancer »). Ce n'est pas l'ordre qu'annonçait dev-story. Avec une session vivante et un run bloqué, la carte n'est pas « Tourne » : l'attente durable passe désormais aussi avant `run-bloque`.
+- Nit · low · relecteur · corrigé : la clé de colonne « Vous attend » comparait un `depuis` à décalage (`+01:00`) aux `Z` des marqueurs. Le texte est trié tel quel entre projets, d'où un ordre faux de quelques heures. `depuis` est rendu en UTC (`Z`).
+- Pre-existing · low · relecteur · noté : `tests/test_scan_cli.py::test_deux_scans_simultanes_un_0_un_3` échoue en local sous Windows (stderr du sous-processus lu en cp1252). C'est sans lien avec la story.
+- Pre-existing · low · relecteur · noté : `tests/test_sync_archivage.py::test_verrou_de_session_pris_laisse_au_cycle_suivant` a échoué une fois en local, puis est passé quand il a été rejoué seul (instable, hors périmètre).
+
+### Passe 2 (2026-12-21, SHA revu c956f58, CI verte)
+Relecture du seul correctif c956f58 ; origin/main inchangée (76c5d03), pas de rebase.
+- Nit · low · relecteur · reporté à la 10.2 : la clé `<story>@<depuis>` garde le décalage du PC qui scanne (`fuseau` absent dans `scan/faits_gh.py`). Elle est stable d'un scan à l'autre sur un même PC, et le passage de la carte en UTC ne la touche pas. Mais deux PC de fuseaux différents (ou une ligne dans l'heure inexistante du passage à l'heure d'été, rendue `03:30+02:00`) donnent deux textes pour le même instant. La 10.2 rend la clôture possible telle quelle ; elle doit comparer les clés par instant (`<story>` + `depuis` ramené en UTC), pas par texte. L'exemple `4.2@2026-11-04T05:38+01:00` de la fiche 10.2 reste une forme valide.
+- Nit · low · relecteur · rejeté : run bloqué et session vivante, avec une attente durable, donnent « Vous attend » et pas « Tourne ». Sans attente, ce cas était déjà « À relancer » (run-bloque passe avant Tourne) : la décision 3 (« reste dans Tourne ») ne s'applique qu'à une carte qui serait « Tourne », et « dans tous les autres cas » l'attente passe avant « À relancer ». Test `test_run_bloque_avec_session_vivante_l_attente_durable_passe_avant` conforme.
+Vérifié sans constat : bornes an 1 / an 9999 ignorées (journal) et refusées (schéma), dates normales, heure d'été, date seule (minuit local) ; `depuis` de la carte en `…Z` lu par `lireInstant` comme celui des marqueurs, libellé « journal du JJ/MM » tiré du `depuis` local de l'attente ; oracles des tests réalignés en dur, sans dépendance au fuseau du PC.

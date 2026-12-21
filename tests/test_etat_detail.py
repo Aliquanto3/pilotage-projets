@@ -167,7 +167,7 @@ def test_depot_en_liste_blanche_commits_dans_l_ordre_sans_zeros():
 def test_depot_absent_ou_illisible(depot_):
     rendu = etat.detail({"depot": depot_}, PARIS)
     assert rendu == {"sessions": [], "depot": None, "depot_de": None, "criteres": None,
-                     "pause": None}
+                     "pause": None, "attentes_durables": []}
 
 
 def test_fuseau_obligatoire():
