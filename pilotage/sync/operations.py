@@ -1,7 +1,8 @@
 """Étape 4 du cycle `sync` : application de `attente/operations/` (story 5.1, AD-5 §7, M7).
 
 Sous le mutex du cycle. `appliquer` fige les identifiants des opérations lues, crée les messages
-`boite/<projet>/<id>.json` absents et patche `projets.yaml` par remplacement ciblé de texte
+`boite/<projet>/<id>.json` et les clôtures d'attente `attentes-closes/<projet>/<id>.json` absents
+(jamais d'écrasement) et patche `projets.yaml` par remplacement ciblé de texte
 (`patch_projets`), revalidé avant l'écriture atomique. `nettoyer`, après un push réussi, supprime
 les seules opérations figées appliquées et range les rejetées dans `operations/rejetees/` avec leur
 raison. Une opération appliquée laisse une trace `donnees/operations/appliquees/<pc>/<id>.json`,
@@ -38,7 +39,7 @@ _BOM = "\ufeff"
 RAISONS = (
     "invalide", "version-recente", "message-different", "projets-invalide",
     "projets-version-recente", "valeur-differente", "patch-impossible", "resultat-invalide",
-    "deja-appliquee",
+    "deja-appliquee", "cloture-differente",
 )
 
 
@@ -130,6 +131,32 @@ def _deposer(ctx, op: dict, figee: Figee) -> None:
     else:
         chemins.ecrire_atomique(cible, json.dumps(message, ensure_ascii=False, indent=2) + "\n")
     ctx.relatifs.append(f"boite/{projet}/{id_}.json")
+
+
+def _clore(ctx, op: dict, figee: Figee) -> None:
+    """Clôture d'une attente durable : fichier créé s'il est absent, jamais écrasé (story 10.2)."""
+    projet, id_ = op["projet"], op["id"]
+    cloture = {c: op[c] for c in ("schema", "id", "projet", "story", "depuis")}
+    try:
+        schemas.valider("cloture_attente", cloture)
+    except ValueError:
+        figee.raison = "invalide"
+        return
+    if not copie.sans_lien(ctx.donnees, "attentes-closes", projet, f"{id_}.json"):
+        figee.raison = "cloture-differente"
+        return
+    cible = chemins.joindre_sous(ctx.donnees, "attentes-closes", projet, f"{id_}.json")
+    if cible.exists():
+        try:
+            present = json.loads(cible.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            present = None
+        if present != cloture:
+            figee.raison = "cloture-differente"  # jamais d'écrasement
+            return
+    else:
+        chemins.ecrire_atomique(cible, json.dumps(cloture, ensure_ascii=False, indent=2) + "\n")
+    ctx.relatifs.append(f"attentes-closes/{projet}/{id_}.json")
 
 
 class _Projets:
@@ -374,9 +401,13 @@ def appliquer(ctx) -> None:
         lues[id_] = op
         if op["verbe"] == "deposer_message":
             _deposer(ctx, op, figee)
-        else:
+        elif op["verbe"] == "clore_attente":
+            _clore(ctx, op, figee)
+        elif op["verbe"] == "modifier_projets":
             projets = projets or _Projets(ctx.donnees)
             projets.modifier(op, figee)
+        else:  # verbe inconnu : jamais appliqué en silence
+            figee.raison = "invalide"
     if projets is not None:
         reportees = projets.ecrire()  # `_commiter` ajoute `projets.yaml` au commit
         ctx.operations = [f for f in ctx.operations if f not in reportees]

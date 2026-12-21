@@ -19,7 +19,7 @@ Corps borné à 64 Kio (413 au-delà), lu après le jeton seulement. Sans jeton,
 fichiers statiques de `pilotage/web/` sont servis ; ils ne contiennent aucune donnée de projet.
 Les lectures (`GET`) n'ont aucun effet : ni écriture, ni mutex, ni processus.
 
-## Mutations (`POST /api/message`, `POST /api/projets`)
+## Mutations (`POST /api/message`, `POST /api/projets`, `POST /api/attentes/clore`)
 
 - Corps JSON strict (clé dupliquée, `NaN`, autre chose qu'un objet : 400), champs fermés.
 - Identifiants énumérés, jamais de chaîne libre : `projet` et `pc` validés par
@@ -29,6 +29,13 @@ Les lectures (`GET`) n'ont aucun effet : ni écriture, ni mutex, ni processus.
   `table-dossiers.json` ; un PC visé doit avoir un instantané. Sinon 400.
 - Message : non vide, 2 048 octets UTF-8 au plus, le serveur fait foi ; un message qui
   contient un motif de secret (filtre de `noyau/texte.py`) est refusé, jamais altéré.
+- Clôture d'une attente durable (`POST /api/attentes/clore`, story 10.2) : corps fermé
+  `{projet, story, depuis}`, sans texte libre ; `story` (`N.M`, `C<n>`, `run`, `autre`) et `depuis`
+  (ISO avec décalage, ou `null` pour une attente du sprint) validés par `noyau/faits.py`. L'attente
+  doit figurer dans l'état chargé (comparée par instant UTC) ; sinon 400 « Attente inconnue ou déjà
+  close », rien d'écrit. `sync` crée `donnees/attentes-closes/<projet>/<id>.json` s'il est absent,
+  jamais d'écrasement (autre contenu : rejet `cloture-differente`) ; la lecture est bornée aux 200
+  plus récentes par projet, un fichier invalide est ignoré avec une alerte de lecture.
 - Tout refus rend 400 sans rien écrire.
 - L'opération (id généré par le serveur) est écrite dans `attente/operations/<id>.json`
   par création seule : contenu complet écrit dans un `.tmp` voisin puis publié (lien physique,

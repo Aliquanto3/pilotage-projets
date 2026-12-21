@@ -1,5 +1,5 @@
-"""`POST /api/message` et `POST /api/projets` : opérations déposées dans `attente/operations/`
-(story 5.2, AD-9, AD-14, M10, M12, `docs/securite.md`).
+"""`POST /api/message`, `/api/projets` et `/api/attentes/clore` : opérations déposées dans
+`attente/operations/` (story 5.2, 10.2, AD-9, AD-14, M10, M12, `docs/securite.md`).
 
 Le corps (JSON strict, champs fermés) devient une opération du schéma `operation` (5.1), avec un
 id généré ici. Avant toute écriture : identifiants validés (AD-9), projet présent dans l'état
@@ -19,7 +19,7 @@ from pathlib import Path
 import yaml
 
 from pilotage import chemins
-from pilotage.noyau import ids, schemas, texte
+from pilotage.noyau import faits, ids, schemas, texte
 from pilotage.noyau.schemas import operation
 from pilotage.serveur import relance
 from pilotage.serveur.routes import Reponse
@@ -27,6 +27,7 @@ from pilotage.sync import lecture
 
 CHAMPS_MESSAGE = (frozenset({"projet", "texte"}), frozenset({"pc"}))
 CHAMPS_PROJETS = (frozenset({"projet", "patch"}), frozenset())
+CHAMPS_CLORE = (frozenset({"projet", "story", "depuis"}), frozenset())
 ESSAIS_ID = 3
 
 ERREUR_CORPS = "Corps JSON invalide."
@@ -37,6 +38,7 @@ ERREUR_TAILLE = f"Le message dépasse {texte.BORNE_MESSAGE_OCTETS:,} octets UTF-
 ERREUR_SECRET = "Le message contient ce qui ressemble à un secret."
 ERREUR_CARACTERE = "Le message contient un caractère invalide (substitut UTF-16 isolé)."
 ERREUR_CHANTIER = "Chantier inconnu."
+ERREUR_ATTENTE = "Attente inconnue ou déjà close"
 ERREUR_ECRITURE = "Opération non enregistrée, réessayez."
 
 
@@ -194,6 +196,24 @@ def verifier_projet(projet: str) -> None:
         raise Refus(ERREUR_PROJET)
 
 
+def attentes_de_l_etat(projet: str) -> set[str]:
+    """Clés (`faits.cle_attente`) des attentes durables de `projet` dans l'état chargé, sans effet.
+
+    Cet état ne contient plus les attentes closes (déposées et synchronisées) : une attente close
+    n'y figure pas.
+    """
+    try:
+        pc = lecture.nom_pc(None)
+    except ids.ErreurId:
+        return set()
+    etat = lecture.lire_etat(chemins.racine_github(), pc)
+    detail = (etat.get("details") or {}).get(projet) or {}
+    return {
+        faits.cle_attente(a) for a in detail.get("attentes_durables") or []
+        if isinstance(a, dict)
+    }
+
+
 def verifier_pc(pc: str) -> None:
     if pc not in pcs_connus():
         raise Refus(ERREUR_PC)
@@ -325,6 +345,23 @@ def _projets(corps: bytes) -> dict:
     return {"verbe": "modifier_projets", "projet": projet, "patch": patch}
 
 
+def _clore(corps: bytes) -> dict:
+    objet = lire_corps(corps, CHAMPS_CLORE)
+    projet = _identifiant(ids.valider_projet, objet["projet"], "projet")
+    try:
+        faits.valider_cle_attente(objet["story"], objet["depuis"])
+    except ValueError:
+        raise Refus(ERREUR_ATTENTE) from None
+    verifier_projet(projet)
+    cle = faits.cle_attente(objet)
+    if cle not in attentes_de_l_etat(projet):
+        raise Refus(ERREUR_ATTENTE)
+    return {
+        "verbe": "clore_attente", "projet": projet, "story": objet["story"],
+        "depuis": objet["depuis"],
+    }
+
+
 def _gestionnaire(construire):
     def gestionnaire(parametres: dict[str, str], corps: bytes) -> Reponse:
         del parametres
@@ -340,3 +377,4 @@ def _gestionnaire(construire):
 
 message = _gestionnaire(_message)
 projets = _gestionnaire(_projets)
+clore_attente = _gestionnaire(_clore)

@@ -115,6 +115,13 @@ Le code (ce dépôt) et les données (le dépôt privé) sont deux dépôts sép
    (ou la variable d'environnement `BROWSER`, si elle est posée). Si rien ne s'ouvre, la page est
    quand même écrite à l'emplacement ci-dessus.
 
+   **« C'est fait » (attentes durables).** Dans le tiroir d'un projet, la section « Attentes
+   durables » liste ce qui vous attend (recette, choix, accès). Un bouton « C'est fait » par
+   attente, puis « Confirmer » à la même place : l'attente est close sur tous vos PC après la
+   prochaine synchro (« Clôture en attente de synchro » en attendant). Il n'y a pas d'annulation :
+   une nouvelle ligne d'attente dans le journal du projet rouvre la question. Chaque clôture est
+   un petit fichier `donnees/attentes-closes/<projet>/<id>.json`, jamais supprimé par `sync`.
+
 7. **Mémoire des agents.** Sur un poste neuf, récupérez d'abord le dépôt privé, avant `init` et
    toute écriture. Depuis le dépôt de développement, ajoutez le groupe de dépendances `outils` aux
    commandes (option `--group` de `uv run`) pour disposer de PyYAML.

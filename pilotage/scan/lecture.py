@@ -65,6 +65,8 @@ def assembler_tout(
     }
     # M5 : ce PC vient d'`attente/` (instantané), les autres de `donnees/`
     autres, etats_distants, alertes_lecture = donnees.lire_autres_pcs(pc)
+    closes, alertes_closes = donnees.lire_clotures()
+    alertes_lecture = [*alertes_lecture, *(a for a in alertes_closes if a not in alertes_lecture)]
     instantanes = {**autres, pc: instantane}
     chantier_de, pauses = inventaire.rattachements(config)
     defauts = {
@@ -77,7 +79,7 @@ def assembler_tout(
         for i in autres.values() for nom in i["projets"]
     }
     faits = assemblage.assembler_faits(
-        locaux, instantanes, etats_distants, pc, maintenant, defauts, exclus
+        locaux, instantanes, etats_distants, pc, maintenant, defauts, exclus, closes
     )
     dependances = [
         d for d in config.get("dependances") or []

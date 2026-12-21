@@ -552,7 +552,8 @@ def test_section_attentes_durables_libelles_fabriques_texte_seulement():
     sortie = _ouvrir(etat([carte("alpha")], {"alpha": detail}))
     assert sortie["sections"][:2] == ["État", "Attentes durables"]
     attentes = sortie["contenu"][1]
-    assert _textes(attentes) == ["recette de la story 4.2 (journal du 04/11)", hostile]
+    assert _textes(attentes) == ["recette de la story 4.2 (journal du 04/11)", "C'est fait",
+                                 hostile, "C'est fait"]  # libellé puis bouton (story 10.2)
     assert [m["t"] for m in _classe(attentes, "attente-durable")] == ["li", "li"]
     sans = _ouvrir(etat([carte("alpha")], {"alpha": {**detail, "attentes_durables": []}}))
     assert "Attentes durables" not in sans["sections"]

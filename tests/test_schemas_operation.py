@@ -6,6 +6,7 @@ from pilotage.noyau import schemas
 from pilotage.noyau.schemas import ErreurValidation
 
 ID = "20261106T090500Z-0123abcd"
+VERBES_REFUSES = "verbe deposer_message, modifier_projets ou clore_attente attendu"
 
 
 def message_op(**champs):
@@ -34,8 +35,8 @@ def test_operations_valides():
 
 
 @pytest.mark.parametrize("objet, motif", [
-    (message_op(verbe="supprimer"), "verbe deposer_message ou modifier_projets attendu"),
-    (message_op(verbe=None), "verbe deposer_message ou modifier_projets attendu"),
+    (message_op(verbe="supprimer"), VERBES_REFUSES),
+    (message_op(verbe=None), VERBES_REFUSES),
     (message_op(extra=1), "champ inconnu : extra"),
     (message_op(patch={}), "champ inconnu : patch"),
     (patch_op(texte="x"), "champ inconnu : texte"),
@@ -105,3 +106,40 @@ def test_message_valide_et_refuse():
     ]:
         with pytest.raises(ErreurValidation, match=motif):
             schemas.valider("message", objet)
+
+
+def clore_op(**champs):
+    objet = {"schema": 1, "id": ID, "verbe": "clore_attente", "projet": "demo", "story": "4.2",
+             "depuis": "2026-11-04T05:38+01:00"}
+    objet.update(champs)
+    return objet
+
+
+def test_clore_attente_valide():
+    schemas.valider("operation", clore_op())
+    schemas.valider("operation", clore_op(story="C1", depuis=None))
+
+
+@pytest.mark.parametrize("objet, motif", [
+    (clore_op(texte="x"), "champ inconnu : texte"),
+    (clore_op(patch={}), "champ inconnu : patch"),
+    ({k: v for k, v in clore_op().items() if k != "story"}, "champ manquant : story"),
+    ({k: v for k, v in clore_op().items() if k != "depuis"}, "champ manquant : depuis"),
+    (clore_op(story="4"), "story d'attente invalide"),
+    (clore_op(story=4.2), "story d'attente invalide"),
+    (clore_op(depuis="2026-11-04"), "depuis d'attente invalide"),
+    (clore_op(depuis="9999-12-31T23:59-05:00"), "depuis d'attente invalide"),
+    (clore_op(projet="Demo"), "projet"),
+    (clore_op(id="x"), "id"),
+    (clore_op(schema=2), "schema 1 attendu"),
+])
+def test_clore_attente_refus(objet, motif):
+    with pytest.raises(ErreurValidation, match=motif):
+        schemas.valider("operation", objet)
+
+
+def test_message_et_patch_refusent_les_champs_de_cloture():
+    with pytest.raises(ErreurValidation, match="champ inconnu : story"):
+        schemas.valider("operation", message_op(story="4.2"))
+    with pytest.raises(ErreurValidation, match="champ inconnu : depuis"):
+        schemas.valider("operation", patch_op(depuis=None))

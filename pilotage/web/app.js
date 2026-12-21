@@ -57,7 +57,7 @@ let suivi = null;
 // Rapport de la semaine (story 9.4) : un appel à la fois, garde contre le double clic.
 let rapportEnCours = false;
 // Dépôts qui déclenchent une synchro côté serveur (story 5.6).
-const DEPOTS = ["/api/message", "/api/projets"];
+const DEPOTS = ["/api/message", "/api/projets", "/api/attentes/clore"];
 // Numéro de chaque GET /api/etat : une réponse à un GET parti avant la réponse du dernier POST
 // est ignorée (elle décrirait l'état d'avant le lancement).
 let numeroLecture = 0;

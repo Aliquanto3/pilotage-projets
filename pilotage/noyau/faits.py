@@ -151,10 +151,29 @@ def valider_cle_attente(story: object, depuis: object) -> None:
         raise ValueError("depuis d'attente invalide") from None
 
 
+def instant_canonique(depuis: str | None) -> str:
+    """Forme canonique d'un `depuis` : l'instant en UTC (`AAAA-MM-JJTHH:MM:SSZ`), `sprint` si null.
+
+    Deux PC de fuseaux différents (ou l'heure d'été) écrivent deux textes pour le même instant ;
+    la clé d'une attente se compare sur cette forme, la forme stockée restant celle du PC.
+    `depuis` doit avoir passé `valider_cle_attente`.
+    """
+    if depuis is None:
+        return "sprint"
+    return datetime.fromisoformat(depuis).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def cle_attente(attente: Mapping) -> str:
-    """Clé d'une attente : `<story>@<depuis>`, ou `<story>@sprint` si `depuis` est null."""
+    """Clé d'une attente : `<story>@<instant UTC>`, ou `<story>@sprint` si `depuis` est null.
+
+    Un `depuis` illisible donne `<story>@<texte>` (jamais d'exception : entrée d'un fichier).
+    """
     depuis = attente.get("depuis")
-    return f"{attente.get('story')}@{'sprint' if depuis is None else depuis}"
+    try:
+        instant = instant_canonique(depuis)
+    except (ValueError, TypeError, OverflowError):
+        instant = str(depuis)
+    return f"{attente.get('story')}@{instant}"
 
 
 def _type_depuis_texte(texte: str) -> str:

@@ -132,6 +132,7 @@ TABLE: tuple[Route, ...] = (
     Route("POST", "/api/reprise", _tardif("reprise", "reprise")),
     Route("POST", "/api/message", _tardif("mutations", "message")),
     Route("POST", "/api/projets", _tardif("mutations", "projets")),
+    Route("POST", "/api/attentes/clore", _tardif("mutations", "clore_attente")),
 )
 
 

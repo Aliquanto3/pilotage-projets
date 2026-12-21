@@ -385,3 +385,96 @@ def test_chantier_inconnu_refuse_tot(serveur, lances):
     )
     patch = {"chantier": {"attendu": "outils", "voulu": None}}
     assert poster(serveur, "/api/projets", {"projet": "demo", "patch": patch})[0] == 202
+
+
+# --- POST /api/attentes/clore (story 10.2) ---------------------------------------------------
+
+DEPUIS = "2026-11-04T05:38+01:00"
+ATTENTE = {"story": "4.2", "type": "test", "depuis": DEPUIS, "origine": "journal"}
+
+
+def poser_attentes(*attentes):
+    """Ajoute des attentes durables aux faits du dépôt `demo` de l'instantané de ce PC."""
+    chemin = chemins.instantanes() / "pc-test.json"
+    objet = json.loads(chemin.read_text("utf-8"))
+    depot = objet["projets"]["demo"]["faits_depot"]
+    depot["attentes"] = list(attentes)
+    schemas.valider("instantane", objet)
+    chemin.write_text(json.dumps(objet), encoding="utf-8")
+
+
+def clore(serveur, **champs):
+    corps = {"projet": "demo", "story": "4.2", "depuis": DEPUIS, **champs}
+    return poster(serveur, "/api/attentes/clore", corps)
+
+
+def test_clore_depose_une_operation_et_demande_la_sync(serveur, lances):
+    poser_attentes(ATTENTE)
+    statut, objet = clore(serveur)
+    assert statut == 202
+    id_ = objet["donnees"]["id"]
+    assert objet["donnees"] == {"id": id_, "verbe": "clore_attente", "projet": "demo",
+                                "sync": "lance"}
+    assert lire_operation(id_) == {
+        "schema": 1, "id": id_, "verbe": "clore_attente", "projet": "demo", "story": "4.2",
+        "depuis": DEPUIS,
+    }
+    assert deposees() == [f"{id_}.json"]
+    assert len(lances) == 1
+
+
+def test_clore_une_attente_sprint_depuis_null(serveur):
+    poser_attentes({"story": "9.12", "type": "test", "depuis": None, "origine": "sprint"})
+    statut, objet = clore(serveur, story="9.12", depuis=None)
+    assert statut == 202
+    assert lire_operation(objet["donnees"]["id"])["depuis"] is None
+
+
+def test_clore_reconnait_l_attente_quel_que_soit_le_decalage_du_depuis(serveur):
+    poser_attentes(ATTENTE)
+    statut, _ = clore(serveur, depuis="2026-11-03T23:38:00-05:00")  # même instant
+    assert statut == 202
+
+
+@pytest.mark.parametrize("champs, message", [
+    ({"story": "4.3"}, "Attente inconnue ou déjà close"),  # absente de l'état
+    ({"depuis": "2026-11-04T05:39+01:00"}, "Attente inconnue ou déjà close"),  # autre instant
+    ({"depuis": None}, "Attente inconnue ou déjà close"),  # origine sprint : autre clé
+    ({"projet": "autre"}, "Projet inconnu."),
+])
+def test_clore_une_attente_inconnue_rend_400_sans_rien_ecrire(serveur, lances, champs, message):
+    poser_attentes(ATTENTE)
+    statut, objet = clore(serveur, **champs)
+    assert (statut, objet["erreur"]) == (400, message)
+    assert deposees() == [] and lances == []
+
+
+def test_clore_une_attente_deja_close_rend_400(serveur):
+    poser_attentes(ATTENTE)
+    ferme = {"schema": 1, "id": "20261106T090000Z-0000000a", "projet": "demo", "story": "4.2",
+             "depuis": DEPUIS}
+    chemin = chemins.donnees() / "attentes-closes" / "demo" / f"{ferme['id']}.json"
+    chemin.parent.mkdir(parents=True)
+    chemin.write_text(json.dumps(ferme), encoding="utf-8")
+    statut, objet = clore(serveur, depuis="2026-11-04T04:38:00+00:00")
+    assert (statut, objet["erreur"]) == (400, "Attente inconnue ou déjà close")
+    assert deposees() == []
+
+
+@pytest.mark.parametrize("brut, message", [
+    (b"pas du json", "Corps JSON invalide."),
+    (json.dumps({"projet": "demo", "story": "4.2", "depuis": DEPUIS, "x": 1}).encode(),
+     "Champ inconnu : x."),
+    (json.dumps({"projet": "demo", "story": "4.2"}).encode(), "Champ manquant : depuis."),
+    (json.dumps({"projet": "Demo", "story": "4.2", "depuis": DEPUIS}).encode(),
+     "projet invalide."),
+    (json.dumps({"projet": "demo", "story": "x", "depuis": DEPUIS}).encode(),
+     "Attente inconnue ou déjà close"),
+    (json.dumps({"projet": "demo", "story": "4.2", "depuis": "hier"}).encode(),
+     "Attente inconnue ou déjà close"),
+])
+def test_clore_corps_invalide_rend_400_sans_rien_ecrire(serveur, lances, brut, message):
+    poser_attentes(ATTENTE)
+    statut, objet = poster(serveur, "/api/attentes/clore", brut=brut)
+    assert (statut, objet["erreur"]) == (400, message)
+    assert deposees() == [] and lances == []

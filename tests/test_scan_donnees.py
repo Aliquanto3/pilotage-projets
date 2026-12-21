@@ -195,3 +195,99 @@ def test_session_d_un_autre_pc_cite_par_un_instantane_recent_tourne(github, monk
     etat_distant("pc-b")
     assert scanner(github) == 0
     assert "- **demo** : tourne sur pc-b, session 0a1b2c3d" in chemins.tableau().read_text("utf-8")
+
+
+# --- clôtures d'attentes durables (story 10.2) ---
+
+ID_A, ID_B = "20261106T090000Z-0000000a", "20261106T090100Z-0000000b"
+DEPUIS = "2026-11-04T05:38+01:00"
+ATTENTE = {"story": "4.2", "type": "test", "depuis": DEPUIS, "origine": "journal"}
+SPRINT = {"story": "9.12", "type": "test", "depuis": None, "origine": "sprint"}
+
+
+def cloture(id_=ID_A, projet="demo", story="4.2", depuis=DEPUIS):
+    objet = {"schema": 1, "id": id_, "projet": projet, "story": story, "depuis": depuis}
+    ecrire(f"attentes-closes/{projet}/{id_}.json", objet)
+    return objet
+
+
+def test_lire_clotures_cles_par_projet_en_instant_utc():
+    cloture(depuis="2026-11-03T23:38:00-05:00")  # même instant que DEPUIS, autre décalage
+    cloture(ID_B, story="9.12", depuis=None)
+    cloture(projet="autre")
+    closes, alertes = donnees.lire_clotures()
+    assert closes == {
+        "demo": {"4.2@2026-11-04T04:38:00Z", "9.12@sprint"},
+        "autre": {"4.2@2026-11-04T04:38:00Z"},
+    }
+    assert alertes == []
+
+
+def test_lire_clotures_dossier_absent_rien_sans_alerte():
+    assert donnees.lire_clotures() == ({}, [])
+
+
+def test_lire_clotures_fichier_invalide_ignore_avec_alerte_et_jamais_reecrit():
+    cloture()
+    dossier = chemins.donnees() / "attentes-closes" / "demo"
+    (dossier / "20261106T090200Z-0000000c.json").write_text("{pas du json", "utf-8")
+    (dossier / "20261106T090300Z-0000000d.json").write_text(
+        json.dumps({"schema": 1, "id": "20261106T090300Z-0000000d", "projet": "demo",
+                    "story": "x", "depuis": None}), "utf-8")
+    # id différent du nom, projet différent du dossier, schéma plus récent
+    cloture_autre = {"schema": 1, "id": ID_B, "projet": "demo", "story": "1.1", "depuis": None}
+    (dossier / "20261106T090400Z-0000000e.json").write_text(json.dumps(cloture_autre), "utf-8")
+    ecrire("attentes-closes/demo/20261106T090500Z-0000000f.json",
+           {**cloture_autre, "id": "20261106T090500Z-0000000f", "projet": "autre"})
+    ecrire("attentes-closes/demo/20261106T090600Z-00000010.json", {"schema": 2})
+    avant = {p.name: p.read_bytes() for p in dossier.iterdir()}
+    closes, alertes = donnees.lire_clotures()
+    assert closes == {"demo": {"4.2@2026-11-04T04:38:00Z"}}
+    assert alertes == [{
+        "code": "donnees-illisibles", "message": "Fichier de donnees/ illisible ignoré",
+    }]
+    assert {p.name: p.read_bytes() for p in dossier.iterdir()} == avant
+
+
+def test_lire_clotures_nom_de_projet_invalide_ignore_avec_alerte():
+    ecrire(f"attentes-closes/Mauvais Nom/{ID_A}.json", {})
+    assert donnees.lire_clotures() == ({}, [{
+        "code": "donnees-illisibles", "message": "Fichier de donnees/ illisible ignoré",
+    }])
+
+
+def test_lire_clotures_au_plus_les_200_plus_recentes_par_nom():
+    # 250 clôtures de stories distinctes `1.<n>` ; l'identifiant se trie par date
+    for n in range(250):
+        id_ = f"20261106T{n // 3600:02d}{n // 60 % 60:02d}{n % 60:02d}Z-{n:08x}"
+        cloture(id_, story=f"1.{n}", depuis=None)
+    closes, alertes = donnees.lire_clotures()
+    assert alertes == []
+    assert closes["demo"] == {f"1.{n}@sprint" for n in range(50, 250)}
+    assert len(closes["demo"]) == donnees.MAX_CLOTURES == 200
+
+
+def test_une_attente_close_n_est_plus_dans_l_etat_et_une_nouvelle_ligne_reapparait(
+    github, monkeypatch,
+):
+    from pilotage.scan import lecture
+    monkeypatch.setattr(faits_gh, "executeur_gh", faux_gh())
+    nouvelle = {**ATTENTE, "depuis": "2026-11-05T09:00+01:00"}
+    instantane_distant("pc-b", "2026-11-06T10:00:00Z", {
+        "demo": {"faits_depot": {**DEPOT, "attentes": [ATTENTE, nouvelle, SPRINT]},
+                 "sessions_vivantes": []},
+    })
+
+    def attentes():
+        etat_lu = lecture.lire_etat(github, "pc-a")
+        return [(a["story"], a["depuis"]) for a in etat_lu["details"]["demo"]["attentes_durables"]]
+
+    assert attentes() == [("4.2", DEPUIS), ("4.2", "2026-11-05T09:00+01:00"), ("9.12", None)]
+    cloture(depuis="2026-11-04T04:38:00+00:00")  # même instant que DEPUIS, écrit en UTC
+    cloture(ID_B, story="9.12", depuis=None)
+    assert attentes() == [("4.2", "2026-11-05T09:00+01:00")]
+    # un fichier invalide : l'alerte de lecture est rendue, jamais écrite dans alertes.json
+    (chemins.donnees() / "attentes-closes" / "demo" / "x.json").write_text("{", "utf-8")
+    assert "donnees-illisibles" in [
+        a["code"] for a in lecture.lire_etat(github, "pc-a")["alertes"]
+    ]

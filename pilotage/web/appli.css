@@ -1230,13 +1230,15 @@ pre.brief {
 }
 
 .boite .btn2,
-.reglages .btn2 {
+.reglages .btn2,
+.attentes-durables .btn2 {
   min-height: 24px;
   min-width: 24px;
 }
 
 #boite-compteur.erreur,
-.revue-illisible .erreur {
+.revue-illisible .erreur,
+.erreur-attente .erreur {
   color: var(--erreur);
 }
 

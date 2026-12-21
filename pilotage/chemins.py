@@ -535,6 +535,11 @@ def sessions_claude() -> Path:
 # --- Boîte aux lettres (story 5.3) ---------------------------------------------------------
 
 
+def attentes_closes() -> Path:
+    """Dossier `donnees/attentes-closes/` : une clôture `<projet>/<id>.json` par attente durable."""
+    return donnees() / "attentes-closes"
+
+
 def boite_attente() -> Path:
     """Dossier `attente/boite/` : acquittements `<projet>/<id>.lu.<pc>` écrits par les hooks."""
     return attente() / "boite"

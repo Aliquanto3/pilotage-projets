@@ -2,6 +2,7 @@
 
 Commun : `schema` (1), `id`, `verbe`, `projet`. Verbes fermés :
 - `deposer_message` : `texte` (2 048 octets UTF-8 au plus), `pc` facultatif ;
+- `clore_attente` : `story`, `depuis` (clé d'une attente durable, `faits.valider_cle_attente`) ;
 - `modifier_projets` : `patch`, objet non vide de champs `chantier` (nom ou `null`), `exclu`
   (booléen), `pause` (date `AAAA-MM-JJ` ou `null`), chacun `{attendu, voulu}`, différents.
 Tout champ inconnu, ou propre à l'autre verbe, est refusé. Un `schema` plus récent est repéré par
@@ -11,20 +12,22 @@ le lecteur avant la validation (alerte de version), comme pour `donnees/`.
 import re
 from datetime import date
 
-from pilotage.noyau import ids
+from pilotage.noyau import faits, ids
 from pilotage.noyau.schemas import message
 from pilotage.noyau.schemas.erreurs import ErreurValidation
 
 SCHEMA = 1
-VERBES = ("deposer_message", "modifier_projets")
+VERBES = ("deposer_message", "modifier_projets", "clore_attente")
 COMMUNS = frozenset({"schema", "id", "verbe", "projet"})
 OBLIGATOIRES = {
     "deposer_message": COMMUNS | {"texte"},
     "modifier_projets": COMMUNS | {"patch"},
+    "clore_attente": COMMUNS | {"story", "depuis"},
 }
 CHAMPS = {
     "deposer_message": OBLIGATOIRES["deposer_message"] | {"pc"},
     "modifier_projets": OBLIGATOIRES["modifier_projets"],
+    "clore_attente": OBLIGATOIRES["clore_attente"],
 }
 CHAMPS_PATCH = ("chantier", "exclu", "pause")
 BORNE_CHANTIER = 100  # points de code, comme `schemas.projets`
@@ -89,7 +92,9 @@ def valider(objet: object) -> None:
         raise ErreurValidation("operation : un objet est attendu")
     verbe = objet.get("verbe")
     if not isinstance(verbe, str) or verbe not in VERBES:
-        raise ErreurValidation("operation : verbe deposer_message ou modifier_projets attendu")
+        raise ErreurValidation(
+            "operation : verbe deposer_message, modifier_projets ou clore_attente attendu"
+        )
     inconnus = sorted(str(c) for c in objet.keys() - CHAMPS[verbe])
     if inconnus:
         raise ErreurValidation(f"operation : champ inconnu : {', '.join(inconnus)}")
@@ -106,4 +111,10 @@ def valider(objet: object) -> None:
         ids.valider_projet(objet["projet"])
     except ids.ErreurId as exc:
         raise ErreurValidation(f"operation : {exc}") from None
+    if verbe == "clore_attente":
+        try:
+            faits.valider_cle_attente(objet["story"], objet["depuis"])
+        except ValueError as exc:
+            raise ErreurValidation(f"operation : {exc}") from None
+        return
     _patch(objet["patch"])
