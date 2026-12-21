@@ -108,6 +108,24 @@ Stories :
 - En parallèle, sans code : relecture de `specs/p2-migration-curation-pr.md` contre le code (sous-agent Opus, lecture seule), rendue dans `reprise/relecture-spec-p2.md` ; questions dans `decisions-a-confirmer.md`.
 - Hors run, à l'utilisateur : 2.1 (gestes à confirmer), 3.5 (tâche planifiée sur chaque PC), 6.1 (300 cas à étiqueter, jeu déjà extrait), 6.2 (banc sur le portable cible), 6.3, 6.4 B, 6.5, P1.9.
 
+## Sprint 12 — attentes durables (`v0.10.0`)
+
+| Périmètre | Epics | Note |
+|---|---|---|
+| Dans le run | Epics 10 à 10 | 10.1 attentes durables lues dans le journal et le sprint status ; 10.2 clôture manuelle « C'est fait » |
+| Hors run | Epics 6 à 6 | stories humaines ; à l'utilisateur aussi : recette du bouton « C'est fait » et accord de release |
+
+Au plus 1 story en développement à la fois.
+
+| Vague | Stories en parallèle | Après | Fichiers ou écrans touchés |
+|---|---|---|---|
+| V0 | 10.1 | — | `noyau/faits.py`, `noyau/etat.py`, `noyau/schemas/instantane.py`, `scan/faits_gh.py`, `web/accueil.js`, tiroir, tests associés |
+| V1 | 10.2 | 10.2 ← 10.1 | `noyau/schemas/operation.py`, `noyau/schemas/cloture_attente.py`, `serveur/mutations.py`, `serveur/routes.py`, `sync/operations.py`, `scan/donnees.py`, `noyau/alertes.py`, tiroir, `operations.js`, docs |
+
+- Fiches : `specs/10-1-attentes-durables.md`, `specs/10-2-cloture-manuelle.md` (décisions produit validées le 2026-12-21).
+- Worktree unique réutilisé : `pilotage-projets-10-1` ; branche `story/10-1-attentes-durables`, puis `story/10-2-cloture-manuelle` depuis `origin/main` après la fusion de la 10.1.
+- `v0.10.0` : PR de version à part après la 10.2 ; tag et release après accord de l'utilisateur.
+
 ## Journal
 
 Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · commit`. Étapes : `dev` (« lancé », puis « fini »), `second-avis`, `review`, `PR`, `fusion` (MERGED vérifié), `CI` (« rouge » si échec), `blocked`, `attente humaine`, `décision`, `report`, `clôture`, `ménage`.
@@ -253,3 +271,29 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-20 11:41 · run · fusion · #42 MERGED (VERSION 0.9.0) ; CI verte · 61f024a
 - 2026-12-20 11:41 · run · release · tag v0.9.0 et release GitHub publiés · 61f024a
 - 2026-12-20 11:41 · run · publication · runtime v0.9.0 publié dans le dépôt de configuration (PR #12 MERGED) · 61f024a
+- 2026-12-21 09:56 · run · décision · sprint 12 ouvert : 10.1 puis 10.2 (attentes durables), v0.10.0 · 76c5d03
+- 2026-12-21 09:56 · 10.1 · dev · lancé (Sonnet, worktree pilotage-projets-10-1) · 76c5d03
+- 2026-12-21 10:03 · 10.1 · dev · fini (1627 tests ciblés verts ; attentes_closes par projet dans assembler_faits, valider_cle_attente partagée) · fcdd46a
+- 2026-12-21 10:03 · 10.1 · second-avis · lancé · fcdd46a
+- 2026-12-21 10:06 · 10.1 · second-avis · 0 high, 3 medium, 2 low (reprise/second-avis-10-1.md) · fcdd46a
+- 2026-12-21 10:06 · 10.1 · review · lancée (Opus) · fcdd46a
+- 2026-12-21 10:22 · 10.1 · review · passe 1 : 2 medium et 1 low corrigés (test figé de detail, dates extrêmes du journal), 1 rejeté (story humaine citée par le journal) ; passe 2 lancée · c956f58
+- 2026-12-21 10:39 · 10.1 · CI · verte (PR #50, run 50769162814) · c956f58
+- 2026-12-21 10:41 · 10.1 · review · passe 2 : aucun Important, 2 nits (clé à comparer par instant UTC : reporté à la 10.2) ; prête · b7c8154
+- 2026-12-21 11:00 · 10.1 · CI · verte (PR #50, run 50772478198) · b7c8154
+- 2026-12-21 11:00 · 10.1 · fusion · #50 MERGED · 28c5cb5
+- 2026-12-21 11:00 · 10.2 · dev · lancé (Sonnet, worktree pilotage-projets-10-1, branche depuis main) · 28c5cb5
+- 2026-12-21 11:14 · run · décision · accord de l'utilisateur pour le tag annoté v0.10.0 et la release GitHub, après fusion de la PR de version et CI de main verte · 28c5cb5
+- 2026-12-21 11:25 · 10.2 · dev · fini (tests ciblés verts ; clés comparées par instant UTC) · 5b7e0a1
+- 2026-12-21 11:25 · 10.2 · PR · ouverte, CI lancée en parallèle de la relecture · 5b7e0a1
+- 2026-12-21 11:25 · 10.2 · second-avis · lancé · 5b7e0a1
+- 2026-12-21 11:39 · 10.2 · CI · verte (PR #52, run 50779998672) · 5b7e0a1
+- 2026-12-21 11:39 · 10.2 · second-avis · 0 high, 0 medium, 6 low (reprise/second-avis-10-2.md) · 5b7e0a1
+- 2026-12-21 11:39 · 10.2 · review · lancée (Opus, rebase sur 72f7384) · 5b7e0a1
+- 2026-12-21 11:48 · 10.2 · review · passe 1 : aucun Important, 8 nits (4 reportés : tiroir ouvert, double calcul de l'état), oracle de test rendu exact ; rebasée sur 72f7384, prête · e5333f1
+- 2026-12-21 12:06 · 10.2 · CI · verte (PR #52, run 50783891118) · e5333f1
+- 2026-12-21 12:06 · 10.2 · fusion · #52 MERGED · 8c41d25
+- 2026-12-21 12:07 · run · décision · PR de version 0.10.0 ouverte (notes de release dans la PR) · 63156bb
+- 2026-12-21 12:24 · run · fusion · #53 MERGED (VERSION 0.10.0) · 2e992d0
+- 2026-12-21 12:42 · run · CI · main verte après la PR de version (run 50789833068) · 2e992d0
+- 2026-12-21 12:42 · run · release · tag v0.10.0 et release GitHub publiés · 2e992d0
