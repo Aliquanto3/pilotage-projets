@@ -1,6 +1,10 @@
 """Sous-commande `lancer.py installer-reglages` : fusion ciblée de `settings.json` (AD-7).
 
 Codes de sortie : 0 (écrit ou déjà à jour), 1 (refus : rien d'écrit), 2 (usage).
+
+Si `<racine>/desactive` existe (interrupteur des hooks), aucun hook du pilotage n'est ajouté :
+les réglages de base sont écrits sans aucune entrée du pilotage (celles déjà présentes sont
+retirées) et une ligne l'indique. Le reste du contrat ne change pas.
 """
 
 import argparse
@@ -72,7 +76,12 @@ def main(argv: list[str]) -> int:
             config = fusion.preparer_config(
                 Path(ns.config), python, ns.racine_github, *identite
             )
-        ecrit, copie = fusion.installer(cible, python, str(racine), modele, depuis=depuis)
+        desactive = (racine / chemins.NOM_DESACTIVE).exists()
+        if desactive:
+            print("hooks du pilotage non installés : le pilotage est désactivé (fichier desactive)")
+        ecrit, copie = fusion.installer(
+            cible, python, str(racine), modele, depuis=depuis, desactive=desactive
+        )
         if config is not None:
             chemins.ecrire_atomique(Path(ns.config), config.decode("utf-8"))
             print(f"{ns.config} : écrit")

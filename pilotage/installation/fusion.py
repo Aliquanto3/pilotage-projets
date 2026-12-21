@@ -346,21 +346,26 @@ def installer(
     modele: Path | None = None,
     maintenant: Callable[[], datetime] = datetime.now,
     depuis: Path | None = None,
+    desactive: bool = False,
 ) -> tuple[bool, Path | None]:
     """Fusionne le modèle dans `cible`. Rend (fichier écrit ?, copie de sauvegarde ou `None`).
 
     `depuis` : base lue dans ce fichier (réglages du dépôt, `restaurer`) au lieu de `cible`.
+    `desactive` (pilotage désactivé) : aucun hook du pilotage n'est ajouté et ceux déjà présents
+    sont retirés (`sans_pilotage`) ; ni le modèle ni python ne sont alors exigés.
     Rien n'est écrit si le résultat est identique à l'octet au fichier existant.
     """
     cible = Path(cible)
     if cible.is_symlink():  # lien (dotfiles) : écrire sa cible, ne pas remplacer le lien
         cible = Path(os.path.realpath(cible))
-    if not os.path.isfile(python):
-        raise ErreurInstallation(f"python introuvable : {python!r}")
-    chemin = modele or chemin_modele()
-    contenu_modele = lire_json(chemin)
-    if contenu_modele is None:
-        raise ErreurInstallation(f"{chemin} : modèle absent")
+    contenu_modele = None
+    if not desactive:
+        if not os.path.isfile(python):
+            raise ErreurInstallation(f"python introuvable : {python!r}")
+        chemin = modele or chemin_modele()
+        contenu_modele = lire_json(chemin)
+        if contenu_modele is None:
+            raise ErreurInstallation(f"{chemin} : modèle absent")
     try:
         avant = cible.read_bytes()
     except FileNotFoundError:
@@ -373,8 +378,11 @@ def installer(
             raise ErreurInstallation(f"{depuis} : réglages source absents")
     else:
         settings = lire_json(cible) if avant is not None else None
-    apres = serialiser(fusionner(settings, contenu_modele, python, racine))
-    controler_scripts(contenu_modele, racine)  # modèle contrôlé par `fusionner`
+    if desactive:
+        apres = serialiser(sans_pilotage(settings if settings is not None else {}, racine))
+    else:
+        apres = serialiser(fusionner(settings, contenu_modele, python, racine))
+        controler_scripts(contenu_modele, racine)  # modèle contrôlé par `fusionner`
     if apres == avant:
         return False, None
     copie = None

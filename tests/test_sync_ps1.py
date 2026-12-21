@@ -71,7 +71,6 @@ def poste(tmp_path):
     (installe / "pilotage").mkdir()
     (installe / "pilotage" / "ancien.py").write_text("# obsolète\n", encoding="utf-8")
     (installe / "config.json").write_text('{"racine_locale": "D:/locale"}\n', encoding="utf-8")
-    (installe / "desactive").write_bytes(b"")
     return depot, github, claude
 
 
@@ -113,9 +112,8 @@ def test_restaurer_deux_fois_meme_hash_puis_sauver_sans_pilotage(poste):
     stop = contenu["hooks"]["Stop"][0]["hooks"][0]
     assert stop == {"type": "command", "command": python,
                     "args": ["-I", "-S", installe.as_posix() + "/pilotage/hooks/stop.py"]}
-    # miroir : obsolète supprimé ; .venv, config.json et desactive gardés
+    # miroir : obsolète supprimé ; .venv et config.json gardés
     assert not (installe / "pilotage" / "ancien.py").exists()
-    assert (installe / "desactive").exists()
     assert (installe / "regle-marqueur.md").read_bytes() == (
         RACINE_DEPOT / "regle-marqueur.md").read_bytes()
     assert json.loads((installe / "config.json").read_text(encoding="utf-8")) == {
@@ -140,6 +138,21 @@ def test_restaurer_deux_fois_meme_hash_puis_sauver_sans_pilotage(poste):
     assert "pilotage" not in versionne.casefold()
     assert json.loads(versionne) == REGLAGES_DEPOT
     assert reglages.read_bytes() and _hash(reglages) == empreinte
+
+
+def test_restaurer_pilotage_desactive_n_installe_aucun_hook(poste):
+    depot, github, claude = poste
+    installe = claude / "pilotage"
+    (installe / "desactive").write_bytes(b"")
+    resultat = _sync(depot, "restaurer", github, claude, "-SansUv")
+    assert resultat.returncode == 0, _texte(resultat)
+    assert "pilotage est d" in _texte(resultat)  # "désactivé" : accent selon la console
+    contenu = json.loads((claude / "settings.json").read_text(encoding="utf-8"))
+    assert contenu["model"] == "opus" and contenu["théme"] == "é"
+    assert list(contenu["hooks"]) == ["PreToolUse"]  # hooks tiers seuls, aucun hook du pilotage
+    assert "pilotage/hooks" not in json.dumps(contenu).replace("\\\\", "/")
+    assert (installe / "desactive").exists()  # le miroir ne l'efface pas
+    assert not (installe / "pilotage" / "ancien.py").exists()
 
 
 def test_sauver_sans_runtime_refuse_si_hooks_du_pilotage(poste):
@@ -373,3 +386,75 @@ def test_restaurer_enregistrement_en_echec_rend_un_code_non_nul_et_une_consigne(
     texte = _texte(resultat)
     assert "pilotage-projets-sync non enregistr" in texte
     assert "relancer .\sync.ps1 restaurer" in texte
+
+
+AVERTISSEMENT_CRLF = "LF will be replaced by CRLF"
+
+
+def _git(depot: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(depot), *args], capture_output=True, timeout=60,
+                          text=True, encoding="utf-8", errors="replace")
+
+
+@pytest.fixture
+def poste_git(poste, tmp_path):
+    """Le dépôt de test devient un vrai dépôt git (autocrlf=true) poussant vers un remote nu."""
+    depot, github, claude = poste
+    shutil.rmtree(claude / "pilotage")  # sans runtime installé : settings.json copié tel quel
+    (claude / "CLAUDE.md").write_text("# x\n", encoding="utf-8")
+    (claude / "settings.json").write_text('{"model": "opus"}\n', encoding="utf-8")
+    nu = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(nu)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(depot)], check=True)
+    for cle, valeur in (("core.autocrlf", "true"), ("user.name", "Test"),
+                        ("user.email", "test@example.invalid")):
+        assert _git(depot, "config", cle, valeur).returncode == 0
+    assert _git(depot, "remote", "add", "origin", str(nu)).returncode == 0
+    ajout = _git(depot, "add", "-A")
+    # sans l'avertissement sur stderr, le test ne prouverait rien
+    assert AVERTISSEMENT_CRLF in ajout.stderr, ajout.stderr
+    assert _git(depot, "commit", "-q", "-m", "initial").returncode == 0
+    assert _git(depot, "push", "-q", "-u", "origin", "main").returncode == 0
+    return depot, github, claude, nu
+
+
+def _sauver_avec_git(depot: Path, github: Path, claude: Path):
+    """Script appelé dans un bloc dont stderr est redirigé (`2>&1`), comme sous un hôte qui capte
+    la sortie (agent, tâche) : chaque ligne de stderr d'une commande native y devient une erreur,
+    fatale avec `Stop`. Une erreur fatale du script donne le code 1 (sinon 0)."""
+    arguments = ["sauver", "-RacineGitHub", str(github), "-DossierClaude", str(claude),
+                 "-SansTache", *IDENTITE]
+    appel = "& {{ & '{}' {} }} 2>&1 | Out-String; exit 0".format(
+        depot / "sync.ps1",
+        " ".join(a if a.startswith("-") or a == "sauver" else f"'{a}'" for a in arguments))
+    return subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", appel],
+        capture_output=True, timeout=120,
+    )
+
+
+def test_sauver_avec_git_tolere_l_avertissement_crlf_puis_commit_et_push(poste_git):
+    depot, github, claude, nu = poste_git
+    avant = _git(nu, "rev-parse", "main").stdout.strip()
+    # fichier suivi à fins de ligne LF modifié : `git add -A` écrit l'avertissement sur stderr
+    (claude / "CLAUDE.md").write_text("# modifié\n", encoding="utf-8", newline="\n")
+    resultat = _sauver_avec_git(depot, github, claude)
+    assert resultat.returncode == 0, _texte(resultat)
+    assert "et pouss" in _texte(resultat)
+    # l'avertissement vient bien du `git add -A` de sauver, et il n'a pas été fatal
+    assert AVERTISSEMENT_CRLF in _texte(resultat), _texte(resultat)
+    apres = _git(nu, "rev-parse", "main").stdout.strip()
+    assert apres != avant
+    assert apres == _git(depot, "rev-parse", "HEAD").stdout.strip()
+    assert _git(nu, "rev-list", "--count", "main").stdout.strip() == "2"
+    assert _git(depot, "status", "--porcelain").stdout == ""
+
+
+def test_sauver_avec_git_rien_a_sauver(poste_git):
+    depot, github, claude, nu = poste_git
+    (claude / "CLAUDE.md").write_text("# modifié\n", encoding="utf-8", newline="\n")
+    assert _sauver_avec_git(depot, github, claude).returncode == 0
+    resultat = _sauver_avec_git(depot, github, claude)
+    assert resultat.returncode == 0, _texte(resultat)
+    assert "Rien " in _texte(resultat) and "sauver." in _texte(resultat)
+    assert _git(nu, "rev-list", "--count", "main").stdout.strip() == "2"
