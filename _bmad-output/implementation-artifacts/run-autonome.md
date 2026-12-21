@@ -278,3 +278,8 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-21 10:06 · 10.1 · second-avis · 0 high, 3 medium, 2 low (reprise/second-avis-10-1.md) · fcdd46a
 - 2026-12-21 10:06 · 10.1 · review · lancée (Opus) · fcdd46a
 - 2026-12-21 10:22 · 10.1 · review · passe 1 : 2 medium et 1 low corrigés (test figé de detail, dates extrêmes du journal), 1 rejeté (story humaine citée par le journal) ; passe 2 lancée · c956f58
+- 2026-12-21 10:39 · 10.1 · CI · verte (PR #50, run 50769162814) · c956f58
+- 2026-12-21 10:41 · 10.1 · review · passe 2 : aucun Important, 2 nits (clé à comparer par instant UTC : reporté à la 10.2) ; prête · b7c8154
+- 2026-12-21 11:00 · 10.1 · CI · verte (PR #50, run 50772478198) · b7c8154
+- 2026-12-21 11:00 · 10.1 · fusion · #50 MERGED · 28c5cb5
+- 2026-12-21 11:00 · 10.2 · dev · lancé (Sonnet, worktree pilotage-projets-10-1, branche depuis main) · 28c5cb5
