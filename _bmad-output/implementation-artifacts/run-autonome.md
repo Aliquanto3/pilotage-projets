@@ -283,3 +283,7 @@ Une ligne par étape : `- AAAA-MM-JJ HH:MM · story · étape · résultat · co
 - 2026-12-21 11:00 · 10.1 · CI · verte (PR #50, run 50772478198) · b7c8154
 - 2026-12-21 11:00 · 10.1 · fusion · #50 MERGED · 28c5cb5
 - 2026-12-21 11:00 · 10.2 · dev · lancé (Sonnet, worktree pilotage-projets-10-1, branche depuis main) · 28c5cb5
+- 2026-12-21 11:14 · run · décision · accord de l'utilisateur pour le tag annoté v0.10.0 et la release GitHub, après fusion de la PR de version et CI de main verte · 28c5cb5
+- 2026-12-21 11:25 · 10.2 · dev · fini (tests ciblés verts ; clés comparées par instant UTC) · 5b7e0a1
+- 2026-12-21 11:25 · 10.2 · PR · ouverte, CI lancée en parallèle de la relecture · 5b7e0a1
+- 2026-12-21 11:25 · 10.2 · second-avis · lancé · 5b7e0a1
