@@ -1345,3 +1345,21 @@ def test_app_suit_la_synchro_d_un_depot_accepte():
                      r"DEPOTS\.includes\(chemin\)\) \{\s*syncDemandee\(\);", app)
     assert re.search(r'suivi = \{ motif: "lance", finAvant: finDe\(etat \? etat\.cycle : null\) \};'
                      r"\s*\}\s*relire\(\);", app)
+
+
+@sans_node
+@pytest.mark.parametrize(("n", "texte"), [(1, "1 attente durable"), (3, "3 attentes durables")])
+def test_carte_tourne_mention_des_attentes_durables(n, texte):
+    carte = _carte("tou", "tourne", attentes_durables=n,
+                   raison={"code": "tourne", "texte": "t",
+                           "params": {"pc": "pc-b", "session": "abcd1234", "dernier_etat": "x"}})
+    tou = _classe(_rendre(_etat([carte])), "colonne-tourne")[0]
+    assert _textes(tou).count(texte) == 1
+
+
+@sans_node
+@pytest.mark.parametrize("valeur", [0, None, "2", -1])
+def test_carte_tourne_sans_mention_si_aucune_attente_durable(valeur):
+    carte = _carte("tou", "tourne", attentes_durables=valeur)
+    tou = _classe(_rendre(_etat([carte])), "colonne-tourne")[0]
+    assert not any("attente" in t for t in _textes(tou))

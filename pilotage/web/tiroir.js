@@ -12,7 +12,7 @@
 
 import { el, vider } from "./dom.js";
 
-export const ORDRE_SECTIONS = ["etat", "reprise", "messages", "sessions", "faits",
+export const ORDRE_SECTIONS = ["etat", "attentes", "reprise", "messages", "sessions", "faits",
   "criteres", "chantier", "reglages"];
 
 const MEDIA_LARGE = "(min-width: 80em)";

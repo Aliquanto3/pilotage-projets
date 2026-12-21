@@ -1,7 +1,7 @@
 ---
 story: "10.1"
 titre: Attentes durables lues dans les fichiers de suivi des dépôts
-status: ready-for-dev
+status: review
 date: 2026-12-21
 ---
 

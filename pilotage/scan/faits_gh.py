@@ -170,8 +170,11 @@ def lire_faits_depot(
         raise ErreurGh("réponse gh inattendue")
     dernier = runs[0] if runs and isinstance(runs[0], dict) else {}
     ci = faits.ci_depuis(dernier.get("status") if runs else None, dernier.get("conclusion"))
-    stories, sprint = _stories(_fichier(executeur, depot, branche, CHEMIN_SPRINT))
-    run = faits.etat_run(_fichier(executeur, depot, branche, CHEMIN_RUN))
+    texte_sprint = _fichier(executeur, depot, branche, CHEMIN_SPRINT)
+    stories, sprint = _stories(texte_sprint)
+    texte_run = _fichier(executeur, depot, branche, CHEMIN_RUN)
+    run = faits.etat_run(texte_run)
+    attentes = faits.attentes_durables(texte_run, texte_sprint)  # fuseau du PC
     return {
         "tag": tag,
         "commits": commits,
@@ -181,6 +184,7 @@ def lire_faits_depot(
         "stories_ouvertes": stories,
         "sprint_status": sprint,
         "run": run,
+        "attentes": attentes,
     }
 
 

@@ -14,8 +14,10 @@ objets déjà validés. Ce module choisit les faits de dépôt, rattache les ses
   (inclus) à 50 min (exclu).
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta, tzinfo
+
+from pilotage.noyau import faits as noyau_faits
 
 FRAICHEUR_MAX = timedelta(minutes=45)
 DERIVE_HORLOGE = timedelta(minutes=5)
@@ -89,6 +91,20 @@ def session_distante(
     }
 
 
+def _sans_attentes_closes(depot: Mapping | None, closes: Collection[str] | None) -> Mapping | None:
+    """Copie du dépôt sans les attentes durables closes ; l'original n'est jamais modifié."""
+    attentes = depot.get("attentes") if depot is not None else None
+    if not closes or not isinstance(attentes, list):
+        return depot
+    return {
+        **depot,
+        "attentes": [
+            a for a in attentes
+            if not isinstance(a, Mapping) or noyau_faits.cle_attente(a) not in closes
+        ],
+    }
+
+
 def assembler_faits(
     locaux: Mapping[str, Mapping],
     instantanes: Mapping[str, Mapping],
@@ -97,6 +113,7 @@ def assembler_faits(
     maintenant: datetime,
     defauts: Mapping[str, Mapping] | None = None,
     exclus: frozenset[str] | set[str] = frozenset(),
+    attentes_closes: Mapping[str, Collection[str]] | None = None,
 ) -> dict[str, dict]:
     """Faits par projet pour `etat.assembler`, tous PC confondus.
 
@@ -104,6 +121,8 @@ def assembler_faits(
     de ce PC). `instantanes` : `{pc: instantané}` y compris celui de ce PC (`pc`).
     `etats_distants` : `{pc: {projet: [états de session]}}` des autres PC seulement.
     `defauts` : `categorie`/`chantier`/`pause` des projets connus d'un autre PC seulement.
+    `attentes_closes` : `{projet: clés d'attentes closes}` (`faits.cle_attente`, story 10.2) ;
+    ces attentes durables sont retirées du `depot` du projet (vide par défaut).
     Un projet exclu n'apparaît jamais. Le jeu rendu porte `depot`, `depot_de`, `sessions`, `pcs`,
     `clone_ici`.
     """
@@ -123,6 +142,7 @@ def assembler_faits(
                 for etat in etats_distants[autre].get(projet, [])
             ]
         depot_de, depot = depot_le_plus_recent(instantanes, projet, maintenant)
+        depot = _sans_attentes_closes(depot, (attentes_closes or {}).get(projet))
         resultat[projet] = {
             "categorie": base.get("categorie", "classé"),
             "chantier": base.get("chantier"),

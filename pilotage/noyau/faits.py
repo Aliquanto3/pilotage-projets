@@ -5,6 +5,8 @@ libre ne sort de ce module.
 """
 
 import re
+from collections.abc import Mapping
+from datetime import UTC, datetime, tzinfo
 
 CI = ("verte", "rouge", "aucune", "en_cours")
 RUN = ("aucun", "en_cours", "bloque", "termine")
@@ -97,3 +99,163 @@ def etat_run(texte: str | None) -> str:
         return "termine"
     champs = [c.strip() for c in lignes[-1].split("·")]
     return "bloque" if len(champs) > 2 and champs[2] == "blocked" else "en_cours"
+
+
+# --- Attentes durables (story 10.1) ------------------------------------------------------------
+
+MAX_ATTENTES = 20
+ORIGINES_ATTENTE = ("journal", "sprint")
+_TYPES_ATTENTE = ("choix", "test", "donnees", "acces")  # = `etat.TYPES_ATTENTE` (testé)
+_A_QUALIFIER = "a-qualifier"  # = `etat.A_QUALIFIER` (testé)
+_STORY_ATTENTE = re.compile(r"(?:[0-9]+\.[0-9]+|C[0-9]+|run|autre)")
+_DEPUIS_ATTENTE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2})?[+-][0-9]{2}:[0-9]{2}"
+)
+_JOURNAL_ATTENTE = re.compile(
+    r"^\s*-\s(\d{4}-\d{2}-\d{2})(?:\s(\d{2}:\d{2}))?\s*·(.*)$", re.MULTILINE
+)
+_STORY_JOURNAL = re.compile(r"(?:[0-9]+\.[0-9]+|C[0-9]+)")
+_NIVEAU_RUN = frozenset({"run", "lot", "release", "—", "-"})
+_LIGNE_SPRINT = re.compile(
+    r"^[ \t]+([^\s#:][^:#\n]*?)[ \t]*:[ \t]*([A-Za-z][A-Za-z-]*)[ \t]*(?:#[ \t]*(.*?))?[ \t]*$",
+    re.MULTILINE,
+)
+_CLE_SPRINT = re.compile(r"(?:[A-Za-z]+)?([0-9]+)-([0-9]+)-")
+_STATUTS_ATTENTE_SPRINT = frozenset({"ready-for-dev", "in-progress", "review"})
+_MIN = datetime.min.replace(tzinfo=UTC)
+_STATUTS_CLOTURE = frozenset({"optional", "reoriented"})
+# Premier groupe qui correspond (ordre de la fiche 10.1) ; les mots ne sont jamais recopiés.
+_MOTS_TYPE = (
+    ("donnees", ("annot", "étiquet", "corpus", "jeu de données")),
+    ("acces", ("accès", "clé", "jeton", "gpu", "ollama", "redémarr", "activer")),
+    ("test", ("recette", "test", "essai", "e2e", "mesure", "relire", "valider")),
+    ("choix", ("décision", "choix", "arbitrage", "trancher", "accord", "release", "fusion")),
+)
+
+
+def valider_cle_attente(story: object, depuis: object) -> None:
+    """Valide `(story, depuis)` d'une attente ; `ValueError` sinon (seule source, 10.1 et 10.2).
+
+    `story` : `N.M`, `C<n>`, `run` ou `autre`. `depuis` : `null` (origine `sprint`) ou ISO avec
+    décalage (`AAAA-MM-JJTHH:MM[:SS]+HH:MM`), date et heure possibles.
+    """
+    if not isinstance(story, str) or not _STORY_ATTENTE.fullmatch(story):
+        raise ValueError("story d'attente invalide")
+    if depuis is None:
+        return
+    if not isinstance(depuis, str) or not _DEPUIS_ATTENTE.fullmatch(depuis):
+        raise ValueError("depuis d'attente invalide")
+    try:
+        datetime.fromisoformat(depuis)
+    except ValueError:
+        raise ValueError("depuis d'attente invalide") from None
+
+
+def cle_attente(attente: Mapping) -> str:
+    """Clé d'une attente : `<story>@<depuis>`, ou `<story>@sprint` si `depuis` est null."""
+    depuis = attente.get("depuis")
+    return f"{attente.get('story')}@{'sprint' if depuis is None else depuis}"
+
+
+def _type_depuis_texte(texte: str) -> str:
+    bas = texte.casefold()
+    for type_, mots in _MOTS_TYPE:
+        if any(m in bas for m in mots):
+            return type_
+    return _A_QUALIFIER
+
+
+def _instant_local(jour: str, heure: str | None, fuseau: tzinfo | None) -> datetime | None:
+    try:
+        naif = datetime.fromisoformat(f"{jour}T{heure or '00:00'}")
+    except ValueError:
+        return None
+    return naif.replace(tzinfo=fuseau) if fuseau is not None else naif.astimezone()
+
+
+def _lire_statuts(statuts: str | None) -> dict[str, tuple[str, str]]:
+    """`{clé: (statut, commentaire)}` des lignes `clé: statut  # commentaire` du sprint-status."""
+    if not isinstance(statuts, str):
+        return {}
+    return {
+        m.group(1): (m.group(2), m.group(3) or "") for m in _LIGNE_SPRINT.finditer(statuts)
+    }
+
+
+def _story_de_cle_sprint(cle: str) -> str | None:
+    trouve = _CLE_SPRINT.match(cle)
+    if trouve is None:
+        return None
+    if cle[0].isalpha():
+        return "autre"
+    return f"{int(trouve.group(1))}.{int(trouve.group(2))}"
+
+
+def _story_du_journal(brut: str) -> str:
+    if brut == "run" or _STORY_JOURNAL.fullmatch(brut):
+        return brut
+    return "autre"
+
+
+def attentes_durables(
+    journal: str | None, statuts: str | None, fuseau: tzinfo | None = None
+) -> list[dict]:
+    """Attentes humaines durables : `[{story, type, depuis, origine}]`, 20 au plus, par `depuis`.
+
+    `journal` : texte de `run-autonome.md` ; `statuts` : texte brut de `sprint-status.yaml` (les
+    commentaires y comptent, d'où le texte et non l'objet YAML). `fuseau` : celui du PC qui scanne
+    (absent : fuseau du système). Aucun texte de ces fichiers n'est recopié : `story` est ramenée à
+    `N.M`, `C<n>`, `run` ou `autre`, `type` vient des mots-clés, `depuis` est un ISO avec décalage
+    (`null` pour l'origine `sprint`).
+    """
+    etats = _lire_statuts(statuts)
+    par_story: dict[str, tuple[str, str | None, str, str]] = {}
+    vus: set[str] = set()  # stories citées par le journal, même après un ménage
+    for m in _JOURNAL_ATTENTE.finditer(journal if isinstance(journal, str) else ""):
+        champs = [c.strip() for c in m.group(3).split("·")]
+        if len(champs) < 2:
+            continue
+        brut = champs[0]
+        groupe = "run" if brut in _NIVEAU_RUN else brut
+        vus.add(_story_du_journal(groupe))
+        etape, resultat = champs[1], champs[2] if len(champs) > 2 else ""
+        if etape.casefold() == "ménage":
+            par_story.clear()  # le ménage clôt toutes les attentes du run
+            continue
+        par_story[groupe] = (m.group(1), m.group(2), etape, resultat)
+    clos = {
+        s for cle, (statut, _) in etats.items()
+        if statut in _STATUTS_CLOTURE and (s := _story_de_cle_sprint(cle)) not in (None, "autre")
+    }
+    trouvees: dict[str, tuple[datetime | None, dict]] = {}
+    for brut, (jour, heure, etape, resultat) in par_story.items():
+        texte = f"{etape} {resultat}".casefold()
+        if "attente humaine" not in texte:
+            continue
+        story = _story_du_journal(brut)
+        if story in clos:
+            continue
+        instant = _instant_local(jour, heure, fuseau)
+        if instant is None:
+            continue
+        attente = {
+            "story": story, "type": _type_depuis_texte(f"{etape} {resultat}"),
+            "depuis": instant.isoformat(timespec="minutes"), "origine": "journal",
+        }
+        trouvees.setdefault(cle_attente(attente), (instant, attente))
+    for cle, (statut, commentaire) in etats.items():
+        story = _story_de_cle_sprint(cle)
+        humaine = cle.endswith("-humaine") or commentaire.casefold().startswith("humaine")
+        if story is None or not humaine or statut not in _STATUTS_ATTENTE_SPRINT:
+            continue
+        if story in vus:
+            continue
+        bas = cle.casefold()
+        type_ = "test" if "recette" in bas else "donnees" if "annot" in bas else _A_QUALIFIER
+        attente = {"story": story, "type": type_, "depuis": None, "origine": "sprint"}
+        trouvees.setdefault(cle_attente(attente), (None, attente))
+    ordre = sorted(
+        trouvees.values(),
+        key=lambda p: (p[0] is None, p[0].astimezone(UTC) if p[0] else _MIN),
+    )
+    return [a for _, a in ordre[:MAX_ATTENTES]]

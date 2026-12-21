@@ -214,6 +214,12 @@ function carteTourne(carte) {
     .filter((p) => typeof p === "string" && p !== "");
   article.append(titreCarte("Tourne : ", carte));
   article.append(el("p", "meta", parties.length > 0 ? parties.join(" · ") : raisonDe(carte)));
+  // Attentes durables du dépôt (10.1) : la carte reste dans « Tourne », avec la mention.
+  const n = Number.isInteger(carte.attentes_durables) ? carte.attentes_durables : 0;
+  if (n > 0) {
+    article.append(el("p", "meta attentes-durables-mention",
+      n === 1 ? "1 attente durable" : `${n} attentes durables`));
+  }
   ajouterEtiquettes(article, carte);
   return dansItem(article);
 }

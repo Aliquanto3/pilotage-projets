@@ -187,6 +187,23 @@ function rendreCriteres({ detail }) {
   return liste;
 }
 
+// --- Attentes durables (story 10.1) ----------------------------------------------------------
+
+// Libellés fabriqués par le noyau (`quoi`) : aucune ligne du journal n'arrive jusqu'ici.
+function rendreAttentes({ detail }) {
+  const attentes = detail && Array.isArray(detail.attentes_durables) ? detail.attentes_durables : [];
+  const textes = attentes.map((a) => (a && typeof a === "object" ? texteDe(a.quoi) : null))
+    .filter((t) => t !== null);
+  if (textes.length === 0) {
+    return null;
+  }
+  const liste = el("ul", "attentes-durables");
+  for (const texte of textes) {
+    liste.append(el("li", "attente-durable", texte));
+  }
+  return liste;
+}
+
 // --- Chantier et dépendances -----------------------------------------------------------------
 
 // Membres d'une dépendance « A ← B » (forme validée par le schéma de projets.yaml).
@@ -211,6 +228,7 @@ function rendreChantier({ nom, carte, etat }) {
 }
 
 enregistrerSection({ id: "etat", titre: "État", rendre: rendreEtat });
+enregistrerSection({ id: "attentes", titre: "Attentes durables", rendre: rendreAttentes });
 enregistrerSection({ id: "sessions", titre: "Sessions par PC", rendre: rendreSessions });
 enregistrerSection({ id: "faits", titre: "Faits du dépôt", rendre: rendreFaits });
 enregistrerSection({ id: "criteres", titre: "Critères de stabilité", rendre: rendreCriteres });
