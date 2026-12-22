@@ -138,7 +138,7 @@ def _executeur(args: list[str], delai: float) -> subprocess.CompletedProcess | N
         return subprocess.run(  # noqa: S603 (tableau d'arguments, pas de shell)
             ["gh", *args],  # noqa: S607
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=delai, check=False, stdin=subprocess.DEVNULL,
+            timeout=delai, check=False, stdin=subprocess.DEVNULL, env=chemins.environnement_gh(),
             **chemins.options_sans_fenetre(),
         )
     except (OSError, subprocess.TimeoutExpired):
