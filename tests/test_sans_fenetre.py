@@ -1,6 +1,7 @@
 """Garde « pas de fenêtre console » : tout enfant console de `pilotage/` reçoit l'option commune."""
 
 import ast
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from pilotage import chemins
+from pilotage.memoire import sync_git
 from pilotage.scan import faits_gh
 from pilotage.sync import depot
 
@@ -139,6 +141,32 @@ def test_git_et_gh_passent_l_option(monkeypatch, appel):
         faits_gh.executeur_gh(["--version"], 5.0)
     assert recus[0].get("creationflags") == chemins.options_sans_fenetre().get("creationflags")
     assert ("creationflags" in recus[0]) == (sys.platform == "win32")
+
+
+@pytest.mark.parametrize("preexistante", ["true", None])
+@pytest.mark.parametrize("executeur", [faits_gh.executeur_gh, sync_git._executeur])
+def test_gh_sans_telemetrie(monkeypatch, executeur, preexistante):
+    monkeypatch.setenv("GH_CONFIG_DIR", "config-gh")
+    monkeypatch.setenv("DO_NOT_TRACK", "0")
+    if preexistante is None:
+        monkeypatch.delenv("GH_TELEMETRY", raising=False)
+    else:
+        monkeypatch.setenv("GH_TELEMETRY", preexistante)
+    avant = dict(os.environ)
+    recus = []
+
+    def faux_run(*args, **kwargs):
+        recus.append(kwargs)
+        return _Resultat()
+
+    monkeypatch.setattr(subprocess, "run", faux_run)
+    executeur(["--version"], 5.0)
+    env = recus[0]["env"]
+    assert env == {**avant, "GH_TELEMETRY": "false"}
+    assert env["GH_CONFIG_DIR"] == "config-gh" and "PATH" in env
+    assert dict(os.environ) == avant
+    assert recus[0]["stdin"] == subprocess.DEVNULL and recus[0]["timeout"] == 5.0
+    assert recus[0].get("creationflags") == chemins.options_sans_fenetre().get("creationflags")
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="CREATE_NO_WINDOW : Windows seulement")

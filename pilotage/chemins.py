@@ -70,6 +70,15 @@ def options_sans_fenetre(systeme: str = os.name) -> dict:
     """
     return {"creationflags": CREATE_NO_WINDOW} if systeme == "nt" else {}
 
+
+def environnement_gh() -> dict[str, str]:
+    """Environnement de `gh`, évalué à l'appel : `os.environ` sans télémétrie.
+
+    `gh` se relance parfois détaché pour l'envoyer, et `CREATE_NO_WINDOW` ne protège pas ce
+    petit-enfant : une fenêtre console s'ouvre. `GH_TELEMETRY` prime sur `DO_NOT_TRACK`.
+    """
+    return {**os.environ, "GH_TELEMETRY": "false"}
+
 # Port du serveur local (`lancer.py appli`) quand `config.json` n'a pas de clé `port`.
 PORT_PAR_DEFAUT = 47615
 
