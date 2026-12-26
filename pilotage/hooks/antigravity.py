@@ -6,7 +6,8 @@ appel réseau. Le traitement est celui des hooks Claude Code (`cycle`, `tour`, `
 différences d'Antigravity (payloads relevés sur la CLI 1.6.4) sont ici :
 
 - la session est `conversationId` ; un sous-agent a un `rootConversationId` différent ;
-- le hook est lancé par `cmd /c` : la session tourne dans le processus au-dessus du shell ;
+- le hook est lancé par `cmd /c` : la session tourne dans le processus au-dessus du shell (et du
+  lanceur de l'environnement virtuel) ;
 - `Stop` ne porte pas le dernier message : il est lu dans la fin de la transcription
   (`transcriptPath`), et rien de ce fichier n'est copié hors des marqueurs (`tour.fin_de_tour`) ;
 - `PreInvocation` précède chaque appel du modèle : seul le début d'un tour ouvert par la personne
@@ -24,6 +25,8 @@ import sys
 EVENEMENT_DEFAUT = "Antigravity"
 VIDE = b"{}"
 SHELLS = frozenset({"cmd.exe"})
+# `.venv/Scripts/python.exe` relance le vrai interpréteur : un parent de plus, éphémère lui aussi.
+LANCEURS = frozenset({"python.exe", "pythonw.exe", "py.exe"})
 BORNE_TRANSCRIPTION = 1024 * 1024  # octets lus à la fin du fichier
 UTILISATEUR = "USER_INPUT"
 REPONSE = "PLANNER_RESPONSE"
@@ -147,7 +150,8 @@ def _processus() -> dict[int, tuple[int, str]]:
 
 
 def _pid_session() -> int:
-    """Pid du processus d'Antigravity : premier ancêtre du hook qui n'est pas un shell."""
+    """Pid du processus d'Antigravity : premier ancêtre au-dessus du lanceur Python et du
+    shell du hook."""
     parent = os.getppid()
     if sys.platform != "win32":
         return parent
@@ -156,10 +160,14 @@ def _pid_session() -> int:
     except Exception:  # noqa: BLE001 - jamais bloquant : le parent direct reste noté
         return parent
     pid = parent
-    for _ in range(4):
+    a_sauter = SHELLS | LANCEURS
+    for _ in range(5):
         au_dessus, executable = processus.get(pid, (0, ""))
-        if executable.casefold() not in SHELLS or au_dessus not in processus:
+        executable = executable.casefold()
+        if executable not in a_sauter or au_dessus not in processus:
             break
+        if executable in SHELLS:
+            a_sauter = SHELLS  # au-dessus du shell, un Python n'est plus le lanceur du hook
         pid = au_dessus
     return pid
 

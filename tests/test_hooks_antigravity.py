@@ -162,6 +162,9 @@ def test_pid_de_session_saute_les_shells(monkeypatch):
     table = {30: (20, "CMD.EXE"), 20: (10, "agy.exe"), 10: (1, "explorer.exe")}
     monkeypatch.setattr(antigravity, "_processus", lambda: table)
     assert antigravity._pid_session() == 20
+    venv = {30: (25, "python.exe"), 25: (20, "cmd.exe"), 20: (10, "python.exe"), 10: (1, "x")}
+    monkeypatch.setattr(antigravity, "_processus", lambda: venv)
+    assert antigravity._pid_session() == 20
     monkeypatch.setattr(antigravity, "_processus", lambda: {30: (20, "agy.exe")})
     assert antigravity._pid_session() == 30
     monkeypatch.setattr(antigravity, "_processus", lambda: 1 / 0)
@@ -208,19 +211,26 @@ def test_installation_refusee_sans_script(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe")
-def test_commande_installee_sous_cmd(tmp_path):
-    """Forme relevée sur Antigravity : `cmd /s /c "<commande>"`."""
+def test_commandes_installees_sous_cmd(tmp_path, projet, transcription):
+    """Forme relevée sur Antigravity : `cmd /s /c "<commande>"` ; l'état écrit fait foi."""
     dossier = tmp_path / "config"
     dossier.mkdir()
     installation.installer(dossier, sys.executable, str(RACINE_DEPOT))
     hooks = json.loads(
         (dossier / "plugins" / "pilotage-projets" / "hooks.json").read_text("utf-8")
     )
-    commande = hooks["pilotage-projets"]["Stop"][0]["command"]
-    res = subprocess.run(
-        f'cmd /s /c "{commande}"', input=b"{}", capture_output=True, check=False, timeout=30
-    )
-    assert (res.returncode, res.stdout, res.stderr) == (0, b"{}", b"")
+    payload = json.dumps({
+        "conversationId": SESSION_ID, "rootConversationId": SESSION_ID, "cwd": str(projet),
+        "transcriptPath": transcription(UTILISATEUR, _reponse(ATTENTE)),
+    }).encode("utf-8")
+    for evenement, statut in (("SessionStart", "active"), ("Stop", "attente")):
+        commande = hooks["pilotage-projets"][evenement][0]["command"]
+        res = subprocess.run(
+            f'cmd /s /c "{commande}"', input=payload, capture_output=True, check=False, timeout=30
+        )
+        assert (res.returncode, res.stdout, res.stderr) == (0, b"{}", b"")
+        assert _etat()["statut"] == statut
+    assert _etat()["pid"] == os.getpid()  # le processus qui a lancé cmd, pas cmd
 
 
 def test_script_toujours_ouvert(tmp_path):
