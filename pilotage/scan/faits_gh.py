@@ -54,6 +54,7 @@ def executeur_gh(args: list[str], delai: float) -> subprocess.CompletedProcess:
             timeout=delai,
             check=False,
             stdin=subprocess.DEVNULL,
+            env=chemins.environnement_gh(),
             **chemins.options_sans_fenetre(),
         )
     except (OSError, subprocess.TimeoutExpired):
