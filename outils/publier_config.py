@@ -23,6 +23,7 @@ RUNTIME = (
     "uv.lock",
     "VERSION",
     "hooks-pilotage.json",
+    "hooks-pilotage-antigravity.json",
     "regle-marqueur.md",
 )
 EXCLUS_DOSSIERS = {"__pycache__", ".venv"}

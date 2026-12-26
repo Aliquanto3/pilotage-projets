@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from pilotage import chemins
-from pilotage.installation import fusion
+from pilotage.installation import antigravity, fusion
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -38,6 +38,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--utilisateur", help="nom affiché, écrit dans --config")
     parser.add_argument(
+        "--antigravity",
+        metavar="DOSSIER",
+        help="configuration Antigravity (~/.gemini/config) où installer aussi les hooks ;"
+        " dossier absent : ignoré",
+    )
+    parser.add_argument(
         "--exporter-sans-pilotage",
         metavar="FICHIER",
         help="écrit --settings sans les entrées du pilotage dans FICHIER (sauver), sans fusion",
@@ -54,8 +60,8 @@ def main(argv: list[str]) -> int:
     identite = (ns.proprietaire, ns.depot_donnees, ns.utilisateur)
     if ns.config is None and any(v is not None for v in identite):
         parser.error("--proprietaire, --depot-donnees et --utilisateur vont avec --config")
-    if ns.exporter_sans_pilotage and (ns.config or ns.depuis):
-        parser.error("--exporter-sans-pilotage exclut --config et --depuis")
+    if ns.exporter_sans_pilotage and (ns.config or ns.depuis or ns.antigravity):
+        parser.error("--exporter-sans-pilotage exclut --config, --depuis et --antigravity")
     try:
         racine = Path(ns.racine) if ns.racine else chemins.racine_installation()
         cible = Path(ns.settings) if ns.settings else fusion.settings_par_defaut()
@@ -97,4 +103,12 @@ def main(argv: list[str]) -> int:
         print(f"{cible} : créé")
     else:
         print(f"{cible} : mis à jour (copie : {copie.name})")
+    if ns.antigravity:
+        # Après les réglages, déjà écrits : un échec est signalé sans les remettre en cause.
+        try:
+            print(antigravity.installer(
+                Path(ns.antigravity), python, str(racine), desactive=desactive
+            ))
+        except (fusion.ErreurInstallation, OSError) as exc:
+            print(f"hooks Antigravity non installés : {exc}", file=sys.stderr)
     return 0

@@ -93,16 +93,9 @@ def _unites_avec_suite(blocs: list[str]) -> int:
     return cadrage.unites_utf16("\n\n".join(bloc.rstrip("\n") for bloc in blocs) + "\n\n")
 
 
-def injecter(ctx) -> None:
-    """Seule écriture sur stdout des hooks : un objet `hookSpecificOutput.additionalContext`
-    (AD-13), règle du marqueur, dernière note de reprise, puis messages ; acquittements après
-    l'émission seulement.
-
-    Plafond `BORNE_CONTEXTE` (unités UTF-16) ; priorité règle, note, messages : la note est omise
-    si elle ne tient pas après la règle, les messages reçoivent le reste et ceux qui ne tiennent
-    pas ne sont pas acquittés. Sans note : sortie de la story 5.3 ; sans note ni message : la
-    règle seule, à l'octet près (story 2.5). Rien à dire : rien.
-    """
+def composer(ctx) -> tuple[str, list[str]]:
+    """Contexte à injecter (`""` si rien à dire) et ids des messages retenus, à acquitter par
+    l'appelant après l'émission. Ordre et plafond : voir `injecter`."""
     regle = lire_regle()
     blocs = [regle] if regle else []
     nonce_note = _nonce()
@@ -115,9 +108,22 @@ def injecter(ctx) -> None:
     messages, retenus = _bloc_messages(ctx, _nonce(nonce_note), reste)
     if messages:
         blocs.append(messages)
-    if not blocs:
+    return (_assembler(blocs), retenus) if blocs else ("", [])
+
+
+def injecter(ctx) -> None:
+    """Seule écriture sur stdout des hooks : un objet `hookSpecificOutput.additionalContext`
+    (AD-13), règle du marqueur, dernière note de reprise, puis messages ; acquittements après
+    l'émission seulement.
+
+    Plafond `BORNE_CONTEXTE` (unités UTF-16) ; priorité règle, note, messages : la note est omise
+    si elle ne tient pas après la règle, les messages reçoivent le reste et ceux qui ne tiennent
+    pas ne sont pas acquittés. Sans note : sortie de la story 5.3 ; sans note ni message : la
+    règle seule, à l'octet près (story 2.5). Rien à dire : rien.
+    """
+    contexte, retenus = composer(ctx)
+    if not contexte:
         return
-    contexte = _assembler(blocs)
     sortie = {
         "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": contexte}
     }
@@ -145,14 +151,15 @@ def demarrer(payload: dict) -> None:
     if ctx is None:
         return
     try:
-        _ecrire_etat_de_demarrage(ctx)
+        ecrire_etat_de_demarrage(ctx)
     finally:
         injecter(ctx)
     _commun.declencher_sync("SessionStart")  # après l'état écrit et la règle émise (AD-6)
 
 
-def _ecrire_etat_de_demarrage(ctx) -> None:
-    pid = _commun.pid_parent()
+def ecrire_etat_de_demarrage(ctx, pid: int | None = None) -> None:
+    """Crée ou réactive l'état. `pid` : processus de la session (défaut : parent du hook)."""
+    pid = _commun.pid_parent() if pid is None else pid
     pid_cree = _commun.heure_creation(pid)
     branche = _commun.lire_branche(Path(ctx.cwd))
     chemin = _commun.chemin_etat(ctx)
