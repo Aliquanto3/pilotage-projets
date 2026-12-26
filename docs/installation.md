@@ -9,7 +9,8 @@ les PC exécutent une version figée du runtime, publiée dans un dépôt de con
 2. Tag annoté `vX.Y.Z` sur `main`, release GitHub avec notes.
 3. `uv run python outils/publier_config.py vX.Y.Z --vers <claude-config>` : copie en miroir,
    depuis le tag (`git archive`, jamais la copie de travail), `pilotage/`, `lancer.py`,
-   `pyproject.toml`, `uv.lock`, `VERSION`, `hooks-pilotage.json`, `regle-marqueur.md` vers
+   `pyproject.toml`, `uv.lock`, `VERSION`, `hooks-pilotage.json`,
+   `hooks-pilotage-antigravity.json`, `regle-marqueur.md` vers
    `claude-config/claude/pilotage/`. Refus (code 1, rien écrit) : tag absent ou non SemVer,
    `VERSION` du tag différent, copie de travail sale (source ou `claude-config`).
 4. Commiter et pousser `claude-config`.
@@ -50,6 +51,20 @@ laisse les scripts en place).
 `settings.json` n'est écrit qu'à la fin, atomiquement : uv absent ou une étape en échec laisse
 `settings.json` inchangé, avec un message et un code non nul. Deux `restaurer` de suite donnent
 les mêmes octets.
+
+## Hooks Antigravity
+`installer-reglages --antigravity <dossier>` (`~/.gemini/config`) écrit aussi le plugin
+`<dossier>/plugins/pilotage-projets/` (`plugin.json`, `hooks.json` tiré de
+`hooks-pilotage-antigravity.json`), sans toucher au reste de la configuration. Dossier absent :
+ignoré. Échec : signalé sur stderr, code 0, car `settings.json` est déjà écrit. Pilotage désactivé :
+`hooks.json` vide.
+
+`pilotage/hooks/antigravity.py` traduit les payloads (relevés sur la CLI 1.6.4) vers les traitements
+des hooks Claude Code. `Stop` ne donne pas le dernier message : il est lu dans la fin de la
+transcription (`transcriptPath`, 1 Mo au plus) ; seuls les champs déjà extraits d'un `Stop` Claude
+Code (attente, note de reprise) sont gardés. Limites : pas d'événement de fin de session (l'état
+cesse d'être vivant avec le processus d'Antigravity), pas de demande de permission signalée, et la
+reprise depuis l'appli propose encore `claude --resume`, sans effet pour une session Antigravity.
 
 ## Tâche planifiée (story 3.5)
 Après la fusion des réglages (runtime publié seulement), `restaurer` supprime puis recrée la tâche

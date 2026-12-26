@@ -35,6 +35,7 @@ def depots(tmp_path):
         "uv.lock": "version = 1\n",
         "VERSION": "0.1.0\n",
         "hooks-pilotage.json": "{}\n",
+        "hooks-pilotage-antigravity.json": "{}\n",
         "regle-marqueur.md": "règle é\n",
         "README.md": "hors runtime\n",
         "tests/test_x.py": "hors runtime\n",
@@ -85,10 +86,11 @@ def test_publie_le_tag_en_miroir(depots, capsys):
         "uv.lock": b"version = 1\n",
         "VERSION": b"0.1.0\n",
         "hooks-pilotage.json": b"{}\n",
+        "hooks-pilotage-antigravity.json": b"{}\n",
         "regle-marqueur.md": "règle é\n".encode(),
     }
     assert capsys.readouterr().out == (
-        f"v0.1.0 publié dans {cible} (8 fichiers) ; à commiter dans claude-config\n"
+        f"v0.1.0 publié dans {cible} (9 fichiers) ; à commiter dans claude-config\n"
     )
     assert (config / "claude" / "settings.json").read_bytes() == b"{}\n"
     assert sorted(p.name for p in config.iterdir()) == [".git", "claude", "sync.ps1"]
@@ -160,7 +162,7 @@ def test_cible_hors_git_refusee(depots, tmp_path, capsys):
 def test_liste_du_runtime_conforme_a_ad8():
     assert publier_config.RUNTIME == (
         "pilotage", "lancer.py", "pyproject.toml", "uv.lock", "VERSION",
-        "hooks-pilotage.json", "regle-marqueur.md",
+        "hooks-pilotage.json", "hooks-pilotage-antigravity.json", "regle-marqueur.md",
     )
 
 

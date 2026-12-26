@@ -1,0 +1,25 @@
+{
+  "pilotage-projets": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "\"{{PYTHON_PILOTAGE}}\" -I -S \"{{RACINE_PILOTAGE}}/pilotage/hooks/antigravity.py\" --event SessionStart",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "\"{{PYTHON_PILOTAGE}}\" -I -S \"{{RACINE_PILOTAGE}}/pilotage/hooks/antigravity.py\" --event PreInvocation",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "\"{{PYTHON_PILOTAGE}}\" -I -S \"{{RACINE_PILOTAGE}}/pilotage/hooks/antigravity.py\" --event Stop",
+        "timeout": 10
+      }
+    ]
+  }
+}

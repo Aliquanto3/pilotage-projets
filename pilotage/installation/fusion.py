@@ -232,7 +232,7 @@ def valider_chemin(nom: str, chemin: str) -> str:
     return chemin.replace("\\", "/").rstrip("/")
 
 
-def _substituer(valeur: object, jetons: dict[str, str]) -> object:
+def substituer(valeur: object, jetons: dict[str, str]) -> object:
     if isinstance(valeur, str):
         for jeton, remplacement in jetons.items():
             valeur = valeur.replace(jeton, remplacement)
@@ -240,9 +240,9 @@ def _substituer(valeur: object, jetons: dict[str, str]) -> object:
             raise ErreurInstallation(f"jeton non substitué : {valeur!r}")
         return valeur
     if isinstance(valeur, list):
-        return [_substituer(v, jetons) for v in valeur]
+        return [substituer(v, jetons) for v in valeur]
     if isinstance(valeur, dict):
-        return {cle: _substituer(v, jetons) for cle, v in valeur.items()}
+        return {cle: substituer(v, jetons) for cle, v in valeur.items()}
     return valeur
 
 
@@ -304,7 +304,7 @@ def fusionner(settings: dict | None, modele: dict, python: str, racine: str) -> 
     controler_modele(modele)
     python = valider_chemin("python", python)
     racine = valider_chemin("racine", racine)
-    groupes_pilotage = _substituer(
+    groupes_pilotage = substituer(
         modele["hooks"], {JETON_PYTHON: python, JETON_RACINE: racine}
     )
     resultat = copy.deepcopy(settings) if settings is not None else {}
