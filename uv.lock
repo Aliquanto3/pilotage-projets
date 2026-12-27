@@ -31,7 +31,7 @@ wheels = [
 
 [[package]]
 name = "pilotage-projets"
-version = "0.10.2"
+version = "0.11.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
